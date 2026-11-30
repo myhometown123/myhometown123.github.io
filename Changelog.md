@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
+### Added
+- **Foursquare Places as the primary listing source** — the city page now tries **Foursquare** first (new `assets/js/foursquare-client.js`): five quick searches per page (one per section, same 5/10/15 km radii and caps as before), returning **real businesses with street address, phone, website, and Facebook/Instagram/X links** — exactly the data the OpenStreetMap tags often lack. The API key lives in `foursquare.txt` at the site root (read at runtime, committed on purpose so the deployed page has it; swapping keys = editing that one file).
+- **Three-layer fallback** — Foursquare → OpenStreetMap (Nominatim + Overpass, unchanged) → clearly-labeled **SAMPLE** data. A missing key, rate-limit, or network failure on Foursquare is caught and drops straight to the OSM path, so no failure mode leaves the page empty.
+- **Source-accurate attribution** — the city-page subtitle and footer now show where the listings actually came from (Foursquare, OpenStreetMap, or sample) instead of hardcoding OpenStreetMap.
+
+### Notes
+- Foursquare free tier = **100 requests/day** (~5 per city load ≈ 20 loads/day), shared by all visitors of the public page. When the quota is hit the page automatically serves the OpenStreetMap results instead — the listings stay real either way.
+- Verified with a stubbed test harness: Foursquare path (token from `foursquare.txt`, all five sections, phone/website/social normalization), Foursquare-down → OSM fallback, and no-token → OSM.
+
 ## [1.8.2] - 2026-11-30
 
 ### Fixed

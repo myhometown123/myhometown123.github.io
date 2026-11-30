@@ -1,0 +1,4 @@
+# Local-only artifacts
+models.json
+tc.json
+.claude/

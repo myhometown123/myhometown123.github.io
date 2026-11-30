@@ -59,6 +59,7 @@
   const SECTIONS = [
     {
       key: 'locations', cap: 6, radius: 5000,
+      fq: 'restaurant cafe bar pub grocery store bakery',
       filters: [
         'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"]',
         'nwr["shop"~"^(supermarket|bakery|butcher|greengrocer|convenience|boutique|florist|hardware|shoes|clothes|optician|jewelry|antique|furniture)$"]',
@@ -68,6 +69,7 @@
     },
     {
       key: 'contacts', cap: 4, radius: 10000,
+      fq: 'chamber of commerce city hall library post office police',
       filters: [
         'nwr["office"~"^(chamber|city_hall|municipality|government)$"]',
         'nwr["amenity"~"^(townhall|library|post_office|police)$"]',
@@ -77,6 +79,7 @@
     },
     {
       key: 'events', cap: 6, radius: 10000,
+      fq: 'theater cinema museum park attraction gallery',
       filters: [
         'nwr["amenity"~"^(theatre|cinema|gallery)$"]',
         'nwr["tourism"~"^(attraction|museum)$"]',
@@ -88,11 +91,13 @@
     },
     {
       key: 'history', cap: 4, radius: 15000,
+      fq: 'monument memorial historic landmark historic building',
       filters: ['nwr["historic"]'],
       match: (t) => Boolean(t.historic),
     },
     {
       key: 'vacation', cap: 5, radius: 15000,
+      fq: 'hotel guest house campsite viewpoint',
       filters: [
         'nwr["tourism"~"^(hotel|guest_house|camp_site|caravan_site|viewpoint)$"]',
         'nwr["leisure"="nature_reserve"]',
@@ -236,8 +241,42 @@
     };
   }
 
+  // Foursquare path — real businesses with addresses, phones, websites and
+  // socials. Needs a token (pasted in foursquare-client.js or placed in a
+  // gitignored `foursquare.txt` at the site root); 5 sequential searches, one
+  // per section, so a single failure is bounded and the OSM path below is
+  // always the fallback.
+  async function findingsFoursquare(geo) {
+    const sections = {};
+    for (const spec of SECTIONS) {
+      const places = await window.FSQ.search(geo.lat, geo.lon, spec.fq, spec.radius, spec.cap + 2);
+      const items = [];
+      for (const p of places) {
+        const item = window.FSQ.toItem(p);
+        if (item) items.push(item);
+        if (items.length >= spec.cap) break;
+      }
+      sections[spec.key] = items;
+    }
+    const total = SECTIONS.reduce((n, s) => n + sections[s.key].length, 0);
+    if (!total) throw new Error('no Foursquare listings near ' + geo.name);
+    return Object.assign(sections, {
+      meta: { source: 'Foursquare', attribution: 'Data © Foursquare', placeName: geo.name, offline: false },
+    });
+  }
+
   async function findings(city, state) {
     const geo = await geocode(city, state);
+    // Foursquare first (when a token is configured) — real businesses with
+    // phones/websites, and none of the Overpass mirror flakiness. Any failure
+    // (missing token, network, rate limit) drops through to OpenStreetMap.
+    if (window.FSQ && (await window.FSQ.configured())) {
+      try {
+        return await findingsFoursquare(geo);
+      } catch (e) {
+        console.warn('[osm] Foursquare unavailable, falling back to OpenStreetMap:', (e && e.message) || e);
+      }
+    }
     // One request for everything (see allQuery); classify elements into the
     // five sections here. If the single query fails, findings() rejects and
     // the page falls back to its labeled sample data.

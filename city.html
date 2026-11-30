@@ -53,7 +53,7 @@
 
     <footer class="foot">
       Know a better spot or a wrong number? <a href="mailto:ckonkol@gmail.com">ckonkol@gmail.com</a>.
-      Listings come from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap contributors) where available.
+      Listings come from <a href="https://developer.foursquare.com" target="_blank" rel="noopener">Foursquare</a> or <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap contributors) where available.
     </footer>
   </main>
 
@@ -63,6 +63,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="assets/js/firebase-client.js"></script>
+  <script src="assets/js/foursquare-client.js"></script>
   <script src="assets/js/osm.js"></script>
   <script src="assets/js/hm123.js"></script>
   <script>
@@ -167,7 +168,7 @@
       if (!meeting) {
         document.getElementById('resultsWrap').style.display = '';
         document.getElementById('results').innerHTML =
-          '<p class="detail" style="padding:16px 0">🛰️ Finding real listings near <strong>' + esc(city) + '</strong> from OpenStreetMap…</p>';
+          '<p class="detail" style="padding:16px 0">🛰️ Finding real listings near <strong>' + esc(city) + '</strong>…</p>';
       }
 
       // Save this city to the "Cities" sub-menu (fires the add-email on first add).
@@ -179,12 +180,12 @@
 
       loadFindings(city, stateAbbr).then((findings) => {
       const meta = findings.meta;
-      const attribution = meta.offline ? 'sample data' : '© OpenStreetMap contributors';
+      const attribution = meta.offline ? 'sample data' : (meta.attribution || '© OpenStreetMap contributors');
       document.getElementById('citySub').textContent =
         (zip ? 'ZIP ' + zip + ' · ' : '') +
         (meta.offline
           ? 'Showing SAMPLE listings (real data needs a connection).'
-          : 'Real listings near ' + city + ' from OpenStreetMap · ' + totalFindings(findings) + ' places · © OpenStreetMap contributors');
+          : 'Real listings near ' + city + ' from ' + (meta.source === 'Foursquare' ? 'Foursquare' : 'OpenStreetMap') + ' · ' + totalFindings(findings) + ' places · ' + attribution);
 
       if (meeting) {
         // ?meeting=yes — show the convening board, then reveal the find.

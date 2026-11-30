@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "Read(//e/Repo/AINews/**)",
+      "Bash(node /tmp/osm_e2e2.js)"
+    ],
     "additionalDirectories": [
       "c:\\Users\\CKonkol\\Documents\\GitHub\\myhometown123.github"
     ]

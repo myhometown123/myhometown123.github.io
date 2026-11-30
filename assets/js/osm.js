@@ -104,12 +104,38 @@
     ].join('\n');
   }
 
+  // fetch() has no timeout of its own — a hung mirror (e.g. overpass-api.de
+  // dropping the connection) would stall the whole page until the browser's
+  // TCP timeout (~90s). Abort after REQUEST_TIMEOUT_MS and treat it as a
+  // transient failure so we move on to the next mirror.
+  const REQUEST_TIMEOUT_MS = 30000;
+  async function fetchWithTimeout(url, options) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      return await fetch(url, Object.assign({}, options, { signal: ctrl.signal }));
+    } catch (e) {
+      // AbortError and network errors (TypeError: Failed to fetch) are both
+      // transient — a dead/slow mirror, not a problem with the query.
+      throw Object.assign(
+        e && e.name === 'AbortError' ? new Error('Overpass request timed out') : e,
+        { transient: true }
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function overpass(query) {
     let lastErr;
-    for (const base of OVERPASS) {
+    // Start from a random mirror so all clients don't pile onto the first one
+    // (the most common way overpass-api.de gets overloaded in the first place).
+    const start = Math.floor(Math.random() * OVERPASS.length);
+    const mirrors = OVERPASS.slice(start).concat(OVERPASS.slice(0, start));
+    for (const base of mirrors) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          const res = await fetch(base, {
+          const res = await fetchWithTimeout(base, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'data=' + encodeURIComponent(query),

@@ -1,0 +1,215 @@
+'use strict';
+
+/* Real city listings from OpenStreetMap — no API key, no backend.
+   Geocodes the city (Nominatim), then queries nearby real places (Overpass),
+   one light query per section. Runs entirely in the browser, so it works on
+   the static site.
+
+   Returns the same section shape the site already renders:
+     { locations, contacts, events, history, vacation, meta }
+   so city.html can show real data without touching its renderers.
+
+   Design notes
+   - One small query per section (its own radius + cap) rather than one big
+     query: this keeps each request light (friendlier to the rate-limited
+     public mirrors) and prevents dense categories (lots of shops) from
+     crowding out rare-but-valuable ones (historic places, museums, institutions).
+   - Each section is fetched independently and tolerates failure: if one
+     section's query fails, that section simply stays empty — the rest still
+     show real data. Only if NOTHING comes back does findings() reject, so the
+     page can fall back to the labeled sample data.
+   - Only real, named places are shown — nothing is invented here.
+
+   Data is © OpenStreetMap contributors (ODbL); `meta.attribution` must be
+   displayed, and we link to the source. */
+(function () {
+  if (typeof window === 'undefined') return;
+
+  const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+  const OVERPASS = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+    'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  ];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ATTRIBUTION = '© OpenStreetMap contributors';
+
+  const cap = (arr, n) => (Array.isArray(arr) ? arr.slice(0, n) : []);
+  const title = (s) => (s ? String(s).replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '');
+
+  async function geocode(city, state) {
+    const q = (city || '') + (state ? ', ' + state : '') + ', United States';
+    const url = NOMINATIM + '?' + new URLSearchParams({ q, format: 'jsonv2', limit: '1' }).toString();
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('geocode failed: HTTP ' + res.status);
+    const arr = await res.json();
+    if (!arr || !arr.length) throw new Error('city not found: ' + city);
+    const row = arr[0];
+    const lat = parseFloat(row.lat), lon = parseFloat(row.lon);
+    if (!isFinite(lat) || !isFinite(lon)) throw new Error('bad geocode for ' + city);
+    return { lat, lon, name: row.display_name };
+  }
+
+  // Five sections, each with its own Overpass filters, search radius and cap.
+  // `radius` is in meters; `cap` is how many we ultimately show (we ask the
+  // server for a few extra in case some lack a name).
+  const SECTIONS = [
+    {
+      key: 'locations', cap: 6, radius: 5000,
+      filters: [
+        'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"]',
+        'nwr["shop"~"^(supermarket|bakery|butcher|greengrocer|convenience|boutique|florist|hardware|shoes|clothes|optician|jewelry|antique|furniture)$"]',
+      ],
+    },
+    {
+      key: 'contacts', cap: 4, radius: 10000,
+      filters: [
+        'nwr["office"~"^(chamber|city_hall|municipality|government)$"]',
+        'nwr["amenity"~"^(townhall|library|post_office|police)$"]',
+      ],
+    },
+    {
+      key: 'events', cap: 6, radius: 10000,
+      filters: [
+        'nwr["amenity"~"^(theatre|cinema|gallery)$"]',
+        'nwr["tourism"~"^(attraction|museum)$"]',
+        'nwr["leisure"="park"]',
+      ],
+    },
+    {
+      key: 'history', cap: 4, radius: 15000,
+      filters: ['nwr["historic"]'],
+    },
+    {
+      key: 'vacation', cap: 5, radius: 15000,
+      filters: [
+        'nwr["tourism"~"^(hotel|guest_house|camp_site|caravan_site|viewpoint)$"]',
+        'nwr["leisure"="nature_reserve"]',
+      ],
+    },
+  ];
+
+  // Build one Overpass query for a single section. The around-filter is
+  // `around:RADIUS,LAT,LON` (radius first, comma-separated).
+  function sectionQuery(spec, lat, lon) {
+    const b = '(around:' + spec.radius + ',' + lat + ',' + lon + ')';
+    const lines = spec.filters.map((f) => '  ' + f + b + ';');
+    return [
+      '[out:json][timeout:20];',
+      '(',
+      lines.join('\n'),
+      ');',
+      'out center ' + (spec.cap + 4) + ';',
+    ].join('\n');
+  }
+
+  async function overpass(query) {
+    let lastErr;
+    for (const base of OVERPASS) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch(base, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(query),
+          });
+          // 429 / 5xx are transient (public mirror load) — back off and retry,
+          // then fall through to the next mirror.
+          if (res.status === 429 || res.status >= 500) {
+            throw Object.assign(new Error('Overpass HTTP ' + res.status), { transient: true });
+          }
+          if (!res.ok) throw new Error('Overpass HTTP ' + res.status);
+          const j = await res.json();
+          if (j && Array.isArray(j.elements)) return j.elements;
+          throw new Error('Overpass: unexpected payload');
+        } catch (e) {
+          lastErr = e;
+          if (e && e.transient && attempt < 2) { await sleep(1200 * (attempt + 1)); continue; }
+          break; // non-transient, or retries exhausted → try next mirror
+        }
+      }
+    }
+    throw lastErr || new Error('Overpass request failed');
+  }
+
+  function position(el) {
+    if (typeof el.lat === 'number' && typeof el.lon === 'number') return { lat: el.lat, lon: el.lon };
+    if (el.center && typeof el.center.lat === 'number' && typeof el.center.lon === 'number') return { lat: el.center.lat, lon: el.center.lon };
+    return null;
+  }
+
+  function contact(el) {
+    const t = el.tags || {};
+    const p = position(el);
+    const phone = (t.phone || t['contact:phone'] || '').trim();
+    let website = (t.website || t['contact:website'] || t.url || '').trim();
+    if (website && !/^[a-z][a-z0-9+.-]*:\/\//i.test(website)) website = 'https://' + website;
+    const street = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
+    const postcode = t['addr:postcode'] || t.postcode || '';
+    return {
+      address: [street, postcode].filter(Boolean).join(', '),
+      phone: phone,
+      phoneHref: phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '',
+      website: website,
+      mapUrl: p ? ('https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon) : '',
+      social: [],
+    };
+  }
+
+  function detail(t, fallback) {
+    if (t && t.opening_hours) return 'Hours: ' + t.opening_hours;
+    if (t && t.description) return t.description;
+    return fallback;
+  }
+
+  const CHIPS = {
+    contacts: { chamber: 'Chamber of commerce', city_hall: 'City hall', municipality: 'City office', government: 'Government', townhall: 'City hall', library: 'Library', post_office: 'Post office', police: 'Police' },
+    events: { theatre: 'Theatre', cinema: 'Cinema', gallery: 'Gallery', attraction: 'Attraction', museum: 'Museum', park: 'Park' },
+    vacation: { hotel: 'Stay', guest_house: 'Stay', camp_site: 'Camping', caravan_site: 'Camping', viewpoint: 'Viewpoint', nature_reserve: 'Nature reserve' },
+    locations: { restaurant: 'Restaurant', cafe: 'Café', bar: 'Bar', pub: 'Pub', fast_food: 'Fast food', supermarket: 'Groceries', bakery: 'Bakery', butcher: 'Butcher', greengrocer: 'Produce', convenience: 'Corner shop', boutique: 'Boutique', florist: 'Florist', hardware: 'Hardware', shoes: 'Shoes', clothes: 'Clothing', optician: 'Optician', jewelry: 'Jewelry', antique: 'Antiques', furniture: 'Furniture' },
+  };
+  function chipFor(section, t) {
+    if (section === 'history') return 'Historic ' + title(t.historic || 'landmark');
+    const raw = t.office || t.amenity || t.shop || t.leisure || t.tourism || '';
+    return (CHIPS[section] && CHIPS[section][raw]) || (title(raw) || 'Local');
+  }
+
+  function toItem(el, section) {
+    const t = el.tags || {};
+    if (!t.name) return null; // only real, named places — never invent one
+    return {
+      name: t.name,
+      chip: chipFor(section, t),
+      extra: (section === 'locations' && t.cuisine) ? title(t.cuisine) : '',
+      detail: detail(t, 'Listed on OpenStreetMap.'),
+      contact: contact(el),
+    };
+  }
+
+  async function findings(city, state) {
+    const geo = await geocode(city, state);
+    // Fetch the five independent sections in parallel — the whole load is then
+    // as slow as the slowest section, not the sum of all five.
+    const resolved = await Promise.all(SECTIONS.map(async (spec) => {
+      let elements = [];
+      try {
+        elements = await overpass(sectionQuery(spec, geo.lat, geo.lon));
+      } catch (e) {
+        // One section's mirror hiccup shouldn't sink the page — leave it
+        // empty; the other sections still return real data.
+        console.warn('[osm] section "' + spec.key + '" unavailable:', (e && e.message) || e);
+      }
+      return [spec.key, cap(elements.map((el) => toItem(el, spec.key)).filter(Boolean), spec.cap)];
+    }));
+    const sections = {};
+    for (const [key, items] of resolved) sections[key] = items;
+    const total = SECTIONS.reduce((n, s) => n + sections[s.key].length, 0);
+    if (!total) throw new Error('no real listings found near ' + city);
+    return Object.assign(sections, {
+      meta: { source: 'OpenStreetMap', attribution: ATTRIBUTION, placeName: geo.name, offline: false },
+    });
+  }
+
+  window.OSM = { findings, attribution: ATTRIBUTION };
+})();

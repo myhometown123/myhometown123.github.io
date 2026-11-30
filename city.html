@@ -53,7 +53,7 @@
 
     <footer class="foot">
       Know a better spot or a wrong number? <a href="mailto:ckonkol@gmail.com">ckonkol@gmail.com</a>.
-      Contact details shown here are illustrative for this demo.
+      Listings come from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap contributors) where available.
     </footer>
   </main>
 
@@ -63,6 +63,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="assets/js/firebase-client.js"></script>
+  <script src="assets/js/osm.js"></script>
   <script src="assets/js/hm123.js"></script>
   <script>
     const params = new URLSearchParams(location.search);
@@ -80,11 +81,11 @@
     }
 
     const SECTION_META = {
-      locations: { title: '📍 Locations', intro: 'Places worth knowing — with address, phone, website, and socials.' },
-      contacts: { title: '🤝 Contacts', intro: 'People worth calling — chamber, clerk, organizers.' },
-      events: { title: '🎪 Events', intro: "What's on the calendar — venue, contact, website, and socials." },
-      history: { title: '📜 History', intro: 'The founding story and the years that shaped the town.' },
-      vacation: { title: '🏕️ Vacation spots', intro: 'Cabins, trails, wineries, and day trips.' },
+      locations: { title: '📍 Eat, drink & shop', intro: 'Restaurants, cafés, bars, and stores nearby — with real address, phone, and website where listed.' },
+      contacts: { title: '🏛️ Local institutions', intro: 'Chamber of commerce, city hall, library, post office, and police.' },
+      events: { title: '🎪 Out & about', intro: 'Theatres, cinemas, museums, parks, and attractions nearby.' },
+      history: { title: '📜 Historic places', intro: 'Monuments, memorials, historic buildings, and landmarks on the map.' },
+      vacation: { title: '🏕️ Stay & outdoors', intro: 'Hotels, campsites, viewpoints, and nature reserves.' },
     };
 
     function renderContact(c) {
@@ -143,7 +144,7 @@
       document.getElementById('crumbCity').textContent = city;
       document.getElementById('cityTitle').textContent = city;
       document.getElementById('citySub').textContent =
-        (zip ? 'ZIP ' + zip + ' · ' : '') + 'Today\'s find: ' + totalFindings(HM123.generateFindings(city)) + ' spots across locations, contacts, events, history, and vacations.';
+        (zip ? 'ZIP ' + zip + ' · ' : '') + 'Finding real listings near ' + city + '…';
 
       // Always-working "Notify ckonkol" — opens the visitor's email app pre-filled.
       const notifyBtn = document.getElementById('notifyBtn');
@@ -151,7 +152,23 @@
       notifyBtn.hidden = false;
 
       const stateAbbr = HM123.KNOWN_ZIPS[zip] ? HM123.KNOWN_ZIPS[zip].state : undefined;
-      const findings = HM123.generateFindings(city, stateAbbr);
+
+      // Load REAL listings from OpenStreetMap (window.OSM); fall back to the
+      // labeled sample generator if offline / unreachable. Never rejects.
+      function loadFindings(c, st) {
+        const sample = () => Object.assign(HM123.generateFindings(c, st),
+          { meta: { source: 'sample', attribution: '', offline: true, placeName: c } });
+        if (!window.OSM) return Promise.resolve(sample());
+        return window.OSM.findings(c, st).catch((e) => {
+          console.warn('[hm123] real listings unavailable, showing sample:', (e && e.message) ? e.message : e);
+          return sample();
+        });
+      }
+      if (!meeting) {
+        document.getElementById('resultsWrap').style.display = '';
+        document.getElementById('results').innerHTML =
+          '<p class="detail" style="padding:16px 0">🛰️ Finding real listings near <strong>' + esc(city) + '</strong> from OpenStreetMap…</p>';
+      }
 
       // Save this city to the "Cities" sub-menu (fires the add-email on first add).
       HM123.saveCity(city, zip).then((r) => {
@@ -159,6 +176,15 @@
           ? (r.emailSent ? 'Added to Cities · emailed ckonkol@gmail.com' : 'Added to Cities · use the "📧 Notify ckonkol" button to email (auto-email not yet activated)')
           : 'Already in your Cities menu');
       });
+
+      loadFindings(city, stateAbbr).then((findings) => {
+      const meta = findings.meta;
+      const attribution = meta.offline ? 'sample data' : '© OpenStreetMap contributors';
+      document.getElementById('citySub').textContent =
+        (zip ? 'ZIP ' + zip + ' · ' : '') +
+        (meta.offline
+          ? 'Showing SAMPLE listings (real data needs a connection).'
+          : 'Real listings near ' + city + ' from OpenStreetMap · ' + totalFindings(findings) + ' places · © OpenStreetMap contributors');
 
       if (meeting) {
         // ?meeting=yes — show the convening board, then reveal the find.
@@ -197,7 +223,7 @@
           document.getElementById('resultsWrap').style.display = '';
           renderResults(findings, {
             note: 'Meeting of ' + HM123.fmtDateTime(res.log.date) + ' · ' + res.log.agents.length +
-              ' agents · ' + res.log.total + ' findings in ' + Math.round(res.log.durationMs / 10) / 100 + 's',
+              ' agents · ' + totalFindings(findings) + ' listings · ' + attribution,
           });
         }
 
@@ -211,8 +237,9 @@
         doMeeting(); // auto-convene on ?meeting=yes
       } else {
         document.getElementById('resultsWrap').style.display = '';
-        renderResults(findings, { note: 'Today\'s find · ' + totalFindings(findings) + ' spots · updated daily at 8:00 AM' });
+        renderResults(findings, { note: (meta.offline ? 'Sample data · ' : 'Real data · ') + totalFindings(findings) + ' places · ' + attribution });
       }
+      });
     }
   </script>
 </body>

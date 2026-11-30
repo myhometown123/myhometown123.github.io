@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-11-30
+
+### Added
+- **Real city listings from OpenStreetMap** — the city page now shows **genuine** places for a city, pulled in the browser from the free, keyless **OpenStreetMap** APIs (Nominatim geocode + Overpass POI query) in a new module `assets/js/osm.js`. The five sections are now real, populated **only from mapped places**: **Eat, drink & shop**, **Local institutions** (chamber of commerce, city hall, library, post office, police), **Out & about** (theatres, cinemas, museums, parks, attractions), **Historic places** (monuments, memorials, historic buildings), and **Stay & outdoors** (hotels, campsites, viewpoints, nature reserves). Each listing shows the real name and — where OpenStreetMap has them — the street address, phone, website, and a Google Maps link. Nothing is invented.
+- **Resilient Overpass client** — the query runs against a chain of public mirrors with retry/backoff on 429/5xx, so one rate-limited mirror doesn't take the whole feature down.
+- **OpenStreetMap attribution** — shown in the city-page footer and result notes (ODbL license requirement).
+
+### Changed
+- **City page** (`city.html`) — findings now load asynchronously from OpenStreetMap behind a short "finding real listings…" state instead of being generated locally in the page. Section titles/intros were updated to match real content (they no longer imply a live events calendar or a fabricated founding story).
+- **Offline / unreachable fallback** — if OpenStreetMap can't be reached (offline, or every mirror is rate-limited), the page falls back to the previous locally-generated sample data but **clearly labels it "SAMPLE"** in the subtitle and result notes so it is never mistaken for real listings.
+
+### Notes
+- No API key, no backend: everything runs client-side against free public endpoints, so it stays compatible with GitHub Pages.
+- The five sections run as **five parallel** Overpass queries, each with its own search radius (5 km for food & shopping · 10 km for institutions & out-and-about · 15 km for historic places & stays) instead of one big capped query. That keeps the page as fast as the slowest section, stops a high-density category (shops, parks) from crowding out a rare-but-valuable one (museums, historic places, institutions), and lets a single rate-limited mirror empty only its own section while the others still return real data.
+
 ## [1.7.1] - 2026-11-25
 
 ### Fixed

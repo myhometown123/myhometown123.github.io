@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-11-30
+
+### Fixed
+- **Overpass timeouts / 504s on the city page** — the five **parallel** Overpass queries (one per section) each retried up to 3 times across 4 public mirrors, so a single page load could fire ~60 requests at the already-overloaded mirrors and every section 429/504'd out (page fell back to SAMPLE data). `osm.js` now sends **one** Overpass query per page — the union of all section filters over the widest radius — and classifies the results into the five sections client-side (each section's cap still prevents dense categories like shops from crowding out rare ones). A failure now means the whole findings panel falls back to the labeled sample data.
+- **Hung mirror stalls** — `fetch()` has no timeout of its own, so a dead mirror (e.g. `overpass-api.de` dropping the connection) blocked a section for the browser's full ~90s TCP timeout before falling over. Requests now abort after **30 s** and are treated as transient so the next mirror is tried immediately.
+- **Mirror stampede** — every client started on `overpass-api.de` (the most overloaded mirror). The mirror chain now starts at a **random** mirror, spreading load across the four public endpoints.
+
 ## [1.8.0] - 2026-11-30
 
 ### Added
@@ -20,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Notes
 - No API key, no backend: everything runs client-side against free public endpoints, so it stays compatible with GitHub Pages.
-- The five sections run as **five parallel** Overpass queries, each with its own search radius (5 km for food & shopping · 10 km for institutions & out-and-about · 15 km for historic places & stays) instead of one big capped query. That keeps the page as fast as the slowest section, stops a high-density category (shops, parks) from crowding out a rare-but-valuable one (museums, historic places, institutions), and lets a single rate-limited mirror empty only its own section while the others still return real data.
+- Each section keeps its own search radius (5 km for food & shopping · 10 km for institutions & out-and-about · 15 km for historic places & stays) and cap, so a high-density category (shops, parks) can't crowd out a rare-but-valuable one (museums, historic places, institutions). _Originally shipped as five parallel queries; [1.8.1] replaced that with a single combined query (mirrors were 504-ing under the load)._
 
 ## [1.7.1] - 2026-11-25
 

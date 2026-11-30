@@ -10,14 +10,15 @@
    so city.html can show real data without touching its renderers.
 
    Design notes
-   - One small query per section (its own radius + cap) rather than one big
-     query: this keeps each request light (friendlier to the rate-limited
-     public mirrors) and prevents dense categories (lots of shops) from
-     crowding out rare-but-valuable ones (historic places, museums, institutions).
-   - Each section is fetched independently and tolerates failure: if one
-     section's query fails, that section simply stays empty — the rest still
-     show real data. Only if NOTHING comes back does findings() reject, so the
-     page can fall back to the labeled sample data.
+   - ONE Overpass query for the whole page (union of all section filters,
+     widest radius), not five in parallel. Firing five at once at the
+     rate-limited public mirrors was the main cause of 504/timeout failures;
+     a single modest query is far likelier to get through. Elements are
+     sorted into sections client-side, and each section's cap still prevents
+     dense categories (lots of shops) from crowding out rare-but-valuable
+     ones (historic places, museums, institutions).
+   - The mirrors are tried in order with backoff; if all of them fail,
+     findings() rejects and the page falls back to the labeled sample data.
    - Only real, named places are shown — nothing is invented here.
 
    Data is © OpenStreetMap contributors (ODbL); `meta.attribution` must be
@@ -35,7 +36,6 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ATTRIBUTION = '© OpenStreetMap contributors';
 
-  const cap = (arr, n) => (Array.isArray(arr) ? arr.slice(0, n) : []);
   const title = (s) => (s ? String(s).replace(/[_-]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '');
 
   async function geocode(city, state) {
@@ -51,9 +51,10 @@
     return { lat, lon, name: row.display_name };
   }
 
-  // Five sections, each with its own Overpass filters, search radius and cap.
-  // `radius` is in meters; `cap` is how many we ultimately show (we ask the
-  // server for a few extra in case some lack a name).
+  // Five sections. `radius` is in meters (used as the single query radius);
+  // `cap` is how many we ultimately show (we ask the server for a few extra
+  // in case some lack a name); `match` classifies a fetched element into this
+  // section.
   const SECTIONS = [
     {
       key: 'locations', cap: 6, radius: 5000,
@@ -61,6 +62,8 @@
         'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"]',
         'nwr["shop"~"^(supermarket|bakery|butcher|greengrocer|convenience|boutique|florist|hardware|shoes|clothes|optician|jewelry|antique|furniture)$"]',
       ],
+      match: (t) => /^(restaurant|cafe|bar|pub|fast_food)$/.test(t.amenity || '') ||
+        /^(supermarket|bakery|butcher|greengrocer|convenience|boutique|florist|hardware|shoes|clothes|optician|jewelry|antique|furniture)$/.test(t.shop || ''),
     },
     {
       key: 'contacts', cap: 4, radius: 10000,
@@ -68,6 +71,8 @@
         'nwr["office"~"^(chamber|city_hall|municipality|government)$"]',
         'nwr["amenity"~"^(townhall|library|post_office|police)$"]',
       ],
+      match: (t) => /^(chamber|city_hall|municipality|government)$/.test(t.office || '') ||
+        /^(townhall|library|post_office|police)$/.test(t.amenity || ''),
     },
     {
       key: 'events', cap: 6, radius: 10000,
@@ -76,10 +81,14 @@
         'nwr["tourism"~"^(attraction|museum)$"]',
         'nwr["leisure"="park"]',
       ],
+      match: (t) => /^(theatre|cinema|gallery)$/.test(t.amenity || '') ||
+        /^(attraction|museum)$/.test(t.tourism || '') ||
+        t.leisure === 'park',
     },
     {
       key: 'history', cap: 4, radius: 15000,
       filters: ['nwr["historic"]'],
+      match: (t) => Boolean(t.historic),
     },
     {
       key: 'vacation', cap: 5, radius: 15000,
@@ -87,20 +96,27 @@
         'nwr["tourism"~"^(hotel|guest_house|camp_site|caravan_site|viewpoint)$"]',
         'nwr["leisure"="nature_reserve"]',
       ],
+      match: (t) => /^(hotel|guest_house|camp_site|caravan_site|viewpoint)$/.test(t.tourism || '') ||
+        t.leisure === 'nature_reserve',
     },
   ];
 
-  // Build one Overpass query for a single section. The around-filter is
-  // `around:RADIUS,LAT,LON` (radius first, comma-separated).
-  function sectionQuery(spec, lat, lon) {
-    const b = '(around:' + spec.radius + ',' + lat + ',' + lon + ')';
-    const lines = spec.filters.map((f) => '  ' + f + b + ';');
+  // ONE query for the whole page: the union of all section filters over the
+  // widest section's radius. Five parallel queries hammer the overloaded
+  // public mirrors (504s everywhere); a single modest query is far likelier
+  // to get through, and elements are then sorted into sections client-side.
+  function allQuery(lat, lon) {
+    const radius = SECTIONS.reduce((m, s) => Math.max(m, s.radius), 0);
+    const budget = SECTIONS.reduce((n, s) => n + s.cap + 4, 0);
+    const filters = [];
+    for (const s of SECTIONS) for (const f of s.filters) if (filters.indexOf(f) === -1) filters.push(f);
+    const b = '(around:' + radius + ',' + lat + ',' + lon + ')';
     return [
-      '[out:json][timeout:20];',
+      '[out:json][timeout:25];',
       '(',
-      lines.join('\n'),
+      filters.map((f) => '  ' + f + b + ';').join('\n'),
       ');',
-      'out center ' + (spec.cap + 4) + ';',
+      'out center ' + budget + ';',
     ].join('\n');
   }
 
@@ -215,21 +231,22 @@
 
   async function findings(city, state) {
     const geo = await geocode(city, state);
-    // Fetch the five independent sections in parallel — the whole load is then
-    // as slow as the slowest section, not the sum of all five.
-    const resolved = await Promise.all(SECTIONS.map(async (spec) => {
-      let elements = [];
-      try {
-        elements = await overpass(sectionQuery(spec, geo.lat, geo.lon));
-      } catch (e) {
-        // One section's mirror hiccup shouldn't sink the page — leave it
-        // empty; the other sections still return real data.
-        console.warn('[osm] section "' + spec.key + '" unavailable:', (e && e.message) || e);
-      }
-      return [spec.key, cap(elements.map((el) => toItem(el, spec.key)).filter(Boolean), spec.cap)];
-    }));
+    // One request for everything (see allQuery); classify elements into the
+    // five sections here. If the single query fails, findings() rejects and
+    // the page falls back to its labeled sample data.
+    const elements = await overpass(allQuery(geo.lat, geo.lon));
     const sections = {};
-    for (const [key, items] of resolved) sections[key] = items;
+    for (const spec of SECTIONS) {
+      const items = [];
+      for (const el of elements) {
+        const t = el.tags || {};
+        if (!spec.match(t)) continue;
+        const item = toItem(el, spec.key);
+        if (item) items.push(item);
+        if (items.length >= spec.cap) break;
+      }
+      sections[spec.key] = items;
+    }
     const total = SECTIONS.reduce((n, s) => n + sections[s.key].length, 0);
     if (!total) throw new Error('no real listings found near ' + city);
     return Object.assign(sections, {

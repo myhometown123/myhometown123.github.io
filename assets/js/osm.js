@@ -31,6 +31,7 @@
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
     'https://overpass.private.coffee/api/interpreter',
+    'https://overpass.osm.jp/api/interpreter',
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   ];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -101,30 +102,27 @@
     },
   ];
 
-  // ONE query for the whole page: the union of all section filters over the
-  // widest section's radius. Five parallel queries hammer the overloaded
-  // public mirrors (504s everywhere); a single modest query is far likelier
-  // to get through, and elements are then sorted into sections client-side.
+  // ONE query for the whole page: the union of all section filters, each kept
+  // at its own (smaller) radius. A single query is far likelier to get through
+  // the overloaded public mirrors than five parallel ones, and per-section
+  // radii keep it light — scanning 15 km around 10 filters is the part that
+  // pushes mirrors into 504s; food/shops only need 5 km, so let them stay 5 km.
   function allQuery(lat, lon) {
-    const radius = SECTIONS.reduce((m, s) => Math.max(m, s.radius), 0);
     const budget = SECTIONS.reduce((n, s) => n + s.cap + 4, 0);
-    const filters = [];
-    for (const s of SECTIONS) for (const f of s.filters) if (filters.indexOf(f) === -1) filters.push(f);
-    const b = '(around:' + radius + ',' + lat + ',' + lon + ')';
-    return [
-      '[out:json][timeout:25];',
-      '(',
-      filters.map((f) => '  ' + f + b + ';').join('\n'),
-      ');',
-      'out center ' + budget + ';',
-    ].join('\n');
+    const lines = [];
+    for (const s of SECTIONS) {
+      const b = '(around:' + s.radius + ',' + lat + ',' + lon + ')';
+      for (const f of s.filters) lines.push('  ' + f + b + ';');
+    }
+    return ['[out:json][timeout:20];', '(', lines.join('\n'), ');', 'out center ' + budget + ';'].join('\n');
   }
 
   // fetch() has no timeout of its own — a hung mirror (e.g. overpass-api.de
   // dropping the connection) would stall the whole page until the browser's
-  // TCP timeout (~90s). Abort after REQUEST_TIMEOUT_MS and treat it as a
-  // transient failure so we move on to the next mirror.
-  const REQUEST_TIMEOUT_MS = 30000;
+  // TCP timeout (~90s). Abort after REQUEST_TIMEOUT_MS. Generous on purpose:
+  // busy mirrors routinely take 13–20 s just to compute a modest query, so a
+  // tight limit discards responses that were seconds from arriving.
+  const REQUEST_TIMEOUT_MS = 60000;
   async function fetchWithTimeout(url, options) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
@@ -149,27 +147,36 @@
     const start = Math.floor(Math.random() * OVERPASS.length);
     const mirrors = OVERPASS.slice(start).concat(OVERPASS.slice(0, start));
     for (const base of mirrors) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const res = await fetchWithTimeout(base, {
+      try {
+        const res = await fetchWithTimeout(base, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(query),
+        });
+        // 429 = the mirror is alive but rate-limiting — it may be seconds
+        // from having capacity, so one short backoff + retry is worth it.
+        if (res.status === 429) {
+          await sleep(2500);
+          const res2 = await fetchWithTimeout(base, {
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: 'data=' + encodeURIComponent(query),
           });
-          // 429 / 5xx are transient (public mirror load) — back off and retry,
-          // then fall through to the next mirror.
-          if (res.status === 429 || res.status >= 500) {
-            throw Object.assign(new Error('Overpass HTTP ' + res.status), { transient: true });
+          if (res2.ok) {
+            const j2 = await res2.json();
+            if (j2 && Array.isArray(j2.elements)) return j2.elements;
           }
-          if (!res.ok) throw new Error('Overpass HTTP ' + res.status);
-          const j = await res.json();
-          if (j && Array.isArray(j.elements)) return j.elements;
-          throw new Error('Overpass: unexpected payload');
-        } catch (e) {
-          lastErr = e;
-          if (e && e.transient && attempt < 2) { await sleep(1200 * (attempt + 1)); continue; }
-          break; // non-transient, or retries exhausted → try next mirror
+          throw new Error('Overpass HTTP ' + res2.status);
         }
+        // 5xx / other non-ok: the mirror is overloaded or broken — don't burn
+        // another minute polling it, go straight to the next mirror.
+        if (!res.ok) throw new Error('Overpass HTTP ' + res.status);
+        const j = await res.json();
+        if (j && Array.isArray(j.elements)) return j.elements;
+        throw new Error('Overpass: unexpected payload');
+      } catch (e) {
+        lastErr = e;
+        // fall through to the next mirror
       }
     }
     throw lastErr || new Error('Overpass request failed');

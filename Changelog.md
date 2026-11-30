@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-11-30
+
+### Fixed
+- **Overpass requests still failing on the city page** (follow-up to 1.8.1). Live testing showed the public mirrors today were taking **13–20 s** just to compute the query (several were outright down: 406/502/timeout), so the old behavior was still discarding or never reaching a usable response:
+  - **Lighter query** — the single combined query now keeps each section's own radius (food & shops 5 km, institutions & out-and-about 10 km, historic & stays 15 km) instead of widening everything to 15 km. Less scanning on the server = faster, less likely to 504.
+  - **Longer request timeout** — 30 s → **60 s**. A busy mirror can spend 13–20 s computing a modest query; the old limit cut off responses that were seconds from arriving.
+  - **Smarter mirror fallback** — a dead/5xx mirror is no longer re-polled 3 times with backoff (that wasted ~1.5 min per dead mirror). Now each mirror gets one shot; **only a 429** (mirror alive but rate-limiting) earns one short backoff + retry before moving on. Added a fifth mirror (`overpass.osm.jp`) to the chain.
+  - Verified with a simulated failure cascade: `overpass-api.de` dead → `kumi` 429→504 → `private.coffee` 200 → data rendered, ~2.5 s total.
+
 ## [1.8.1] - 2026-11-30
 
 ### Fixed

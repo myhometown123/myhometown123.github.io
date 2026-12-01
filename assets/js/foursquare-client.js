@@ -39,14 +39,16 @@
     return Array.isArray(j && j.results) ? j.results : [];
   }
 
+  // Site contract (city.html renderer + hm123.js sample data):
+  // social is an array of { label, url }.
   function socials(sm) {
     const out = [];
-    if (sm && sm.facebook_id) out.push({ name: 'Facebook', url: 'https://www.facebook.com/' + sm.facebook_id });
+    if (sm && sm.facebook_id) out.push({ label: 'Facebook', url: 'https://www.facebook.com/' + sm.facebook_id });
     if (sm && sm.instagram) {
-      out.push({ name: 'Instagram', url: /^https?:\/\//i.test(sm.instagram) ? sm.instagram : 'https://www.instagram.com/' + String(sm.instagram).replace(/^@/, '') });
+      out.push({ label: 'Instagram', url: /^https?:\/\//i.test(sm.instagram) ? sm.instagram : 'https://www.instagram.com/' + String(sm.instagram).replace(/^@/, '') });
     }
     if (sm && sm.twitter) {
-      out.push({ name: 'X', url: /^https?:\/\//i.test(sm.twitter) ? sm.twitter : 'https://x.com/' + String(sm.twitter).replace(/^@/, '') });
+      out.push({ label: 'X', url: /^https?:\/\//i.test(sm.twitter) ? sm.twitter : 'https://x.com/' + String(sm.twitter).replace(/^@/, '') });
     }
     return out;
   }

@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.4] - 2026-12-01
+
+### Added
+- **🎶 Music venue & attractions section** — sixth section on the city page: live music stages, concert halls, and family attractions (zoos, theme parks, aquariums, water parks). Wired into every data path: `osm.js` (new Foursquare ask "Music venues, concert halls, live music stages, and family attractions" + Overpass filters `amenity~music_venue|nightclub`, `tourism~attraction|zoo|theme_park|aquarium`, `leisure=water_park`, plus chip labels), `city.html` (section title/intro + the "N places found" count), and `hm123.js` (new **Music Scout** agent + sample music entries, required because the meeting reads `findings[agent.id]` unguarded).
+
+### Fixed
+- **"undefined" text in the social-link rows** — `foursquare-client.js` emitted social links as `{ name, url }`, but the renderer (`renderContact` in `city.html`) and the site's sample-data contract expect **`{ label, url }`**, so every Foursquare card printed the literal word "undefined" where Facebook / Instagram / X should have been. `socials()` now emits `label`.
+
+### Notes
+- No relay changes — `/fsq` is unchanged; this ships as static files only (GitHub Pages), so it takes effect on page refresh.
+- Verified: stub harness green (Foursquare path now makes **6 asks** including the music ask; social entries carry `label`; relay-down / relay-404 still fall back to OSM; sample data returns a `music` key sized ≥ 3 for the Music Scout). Live relay answers the new query with real Branson music venues (e.g. Presleys' Country Jubilee — "Rated #7 for live music in Branson").
+
 ## [1.9.3] - 2026-12-01
 
 ### Fixed

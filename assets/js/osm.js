@@ -89,6 +89,18 @@
         t.leisure === 'park',
     },
     {
+      key: 'music', cap: 5, radius: 15000,
+      fq: 'Music venues, concert halls, live music stages, and family attractions',
+      filters: [
+        'nwr["amenity"~"^(music_venue|nightclub)$"]',
+        'nwr["tourism"~"^(attraction|zoo|theme_park|aquarium)$"]',
+        'nwr["leisure"="water_park"]',
+      ],
+      match: (t) => /^(music_venue|nightclub)$/.test(t.amenity || '') ||
+        /^(attraction|zoo|theme_park|aquarium)$/.test(t.tourism || '') ||
+        t.leisure === 'water_park',
+    },
+    {
       key: 'history', cap: 4, radius: 15000,
       fq: 'Monuments, memorials, historic buildings, and landmarks',
       filters: ['nwr["historic"]'],
@@ -219,6 +231,7 @@
   const CHIPS = {
     contacts: { chamber: 'Chamber of commerce', city_hall: 'City hall', municipality: 'City office', government: 'Government', townhall: 'City hall', library: 'Library', post_office: 'Post office', police: 'Police' },
     events: { theatre: 'Theatre', cinema: 'Cinema', gallery: 'Gallery', attraction: 'Attraction', museum: 'Museum', park: 'Park' },
+    music: { music_venue: 'Music venue', nightclub: 'Live music', attraction: 'Attraction', zoo: 'Zoo', theme_park: 'Theme park', aquarium: 'Aquarium', water_park: 'Water park' },
     vacation: { hotel: 'Stay', guest_house: 'Stay', camp_site: 'Camping', caravan_site: 'Camping', viewpoint: 'Viewpoint', nature_reserve: 'Nature reserve' },
     locations: { restaurant: 'Restaurant', cafe: 'Café', bar: 'Bar', pub: 'Pub', fast_food: 'Fast food', supermarket: 'Groceries', bakery: 'Bakery', butcher: 'Butcher', greengrocer: 'Produce', convenience: 'Corner shop', boutique: 'Boutique', florist: 'Florist', hardware: 'Hardware', shoes: 'Shoes', clothes: 'Clothing', optician: 'Optician', jewelry: 'Jewelry', antique: 'Antiques', furniture: 'Furniture' },
   };

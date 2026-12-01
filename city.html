@@ -85,6 +85,7 @@
       locations: { title: '📍 Eat, drink & shop', intro: 'Restaurants, cafés, bars, and stores nearby — with real address, phone, and website where listed.' },
       contacts: { title: '🏛️ Local institutions', intro: 'Chamber of commerce, city hall, library, post office, and police.' },
       events: { title: '🎪 Out & about', intro: 'Theatres, cinemas, museums, parks, and attractions nearby.' },
+      music: { title: '🎶 Music venue & attractions', intro: 'Live music stages, concert halls, and family attractions nearby.' },
       history: { title: '📜 Historic places', intro: 'Monuments, memorials, historic buildings, and landmarks on the map.' },
       vacation: { title: '🏕️ Stay & outdoors', intro: 'Hotels, campsites, viewpoints, and nature reserves.' },
     };
@@ -116,7 +117,7 @@
     }
 
     function totalFindings(f) {
-      return ['locations', 'contacts', 'events', 'history', 'vacation'].reduce((n, k) => n + (f[k] ? f[k].length : 0), 0);
+      return ['locations', 'contacts', 'events', 'music', 'history', 'vacation'].reduce((n, k) => n + (f[k] ? f[k].length : 0), 0);
     }
 
     function renderResults(findings, meta) {

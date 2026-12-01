@@ -78,6 +78,7 @@ const HM123 = (() => {
     { id: 'locations', name: 'Locations Scout', role: 'Finds the places worth knowing: diners, markets, shops, and parks.' },
     { id: 'contacts', name: 'Contacts Finder', role: 'Finds the people worth calling: chamber, clerk, librarians, organizers.' },
     { id: 'events', name: 'Events Watcher', role: 'Watches the calendar for fairs, festivals, markets, and live music.' },
+    { id: 'music', name: 'Music Scout', role: 'Tracks live music: stages, amphitheatres, clubs, and the shows worth a drive.' },
     { id: 'history', name: 'History Researcher', role: 'Digs up the founding story, railroads, mills, and landmark years.' },
     { id: 'vacation', name: 'Vacation Planner', role: 'Plans the trip: cabins, trails, viewpoints, wineries, and day trips.' },
   ];
@@ -191,6 +192,13 @@ const HM123 = (() => {
       contact: makeContact(rng, e.name, city, state, { venue: e.venue }),
     }));
 
+    const music = [
+      { name: adj() + ' Amphitheatre', chip: 'Open-air stage', extra: 'Fridays & Saturdays · summer', detail: 'Doors at 7:30, headliner near 9. Bring a blanket — the lawn sells out a week ahead by late July.', contact: makeContact(rng, 'amphitheatre', city, state, { venue: 'the amphitheatre' }) },
+      { name: city + ' Live Music Hall', chip: 'Indoor venue', extra: 'Tue–Sat · evenings', detail: 'Country, roots, and an odd midnight gospel night. The back-bar porch is where the regulars end up.', contact: makeContact(rng, 'live-music-hall', city, state) },
+      { name: 'Riverside Water Park', chip: 'Family attraction', extra: 'Memorial Day–Labor Day', detail: 'The lazy river is slow on purpose. Peak hours are 1–4, but the splash pad stays friendly after dark.', contact: makeContact(rng, 'water-park', city, state) },
+      { name: adj() + ' Zoo & Wildlife Park', chip: 'Family attraction', extra: 'Year-round', detail: 'The aviary is at its loudest at opening. Budget a morning — the petting pen will eat the afternoon.', contact: makeContact(rng, 'zoo-wildlife-park', city, state) },
+    ];
+
     const history = [
       { name: 'Founded in ' + founded, chip: founded + 's', detail: 'Early settlers staked out ' + adj().toLowerCase() + ' Hollow. The first deed is framed in the old courthouse.' },
       { name: 'The Railroad Years', chip: Math.floor(yearAfter(8) / 10) * 10 + 's', detail: 'Track reached the depot in ' + yearAfter(8) + ', and the freight house made the town the county\'s crossroads for a generation.' },
@@ -205,7 +213,7 @@ const HM123 = (() => {
       { name: city + ' Winery & Orchard', chip: 'Day trip', extra: 'Tues–Sun', detail: 'Cider, orchard snacks, and a tractor you can ride. Kids under 12 get a free apple-press ticket.', contact: makeContact(rng, 'winery-orchard', city, state) },
     ];
 
-    return { locations, contacts, events, history, vacation, founded };
+    return { locations, contacts, events, music, history, vacation, founded };
   }
 
   // ---------------- persistence (localStorage) ----------------

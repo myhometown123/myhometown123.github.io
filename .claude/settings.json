@@ -12,7 +12,11 @@
       "WebFetch(domain:docs.foursquare.com)",
       "Bash(curl -s -X OPTIONS -D - -o /dev/null -H \"Origin: https://myhometown123.github.io\" -H \"Access-Control-Request-Method: GET\" -H \"Access-Control-Request-Headers: authorization,x-places-api-version\" \"https://places-api.foursquare.com/places/ask?query=test&location=Branson\")",
       "Bash(curl -s -X OPTIONS -D - -H \"Origin: https://myhometown123.github.io\" -H \"Access-Control-Request-Method: GET\" -H \"Access-Control-Request-Headers: authorization,x-places-api-version\" -H \"X-Places-Api-Version: 2025-06-17\" \"https://places-api.foursquare.com/places/ask?query=test&location=Branson\")",
-      "Bash(node test_fsq.js)"
+      "Bash(node test_fsq.js)",
+      "Bash(curl -sS -i -X OPTIONS 'https://places-api.foursquare.com/places/ask?query=cafes&location=Springfield%2C+MO' -H 'Origin: https://myhometown123.github.io' -H 'Access-Control-Request-Method: GET' -H 'Access-Control-Request-Headers: authorization,x-places-api-version')",
+      "Bash(curl -sS -i 'https://places-api.foursquare.com/places/ask?query=cafes&location=Springfield%2C+MO&oauth=HFHTCTBYNIB3TKQ415FIMG3HMAK5YQVQT01S2KJOBBYLREUP&version=2025-06-17' -H 'Origin: https://myhometown123.github.io')",
+      "Bash(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' --max-time 10 'https://overpass.osm.jp/api/interpreter')",
+      "Bash(nslookup overpass.osm.jp)"
     ],
     "additionalDirectories": [
       "c:\\Users\\CKonkol\\Documents\\GitHub\\myhometown123.github",

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.5] - 2026-12-01
+
+### Changed
+- **Top 10 shown per section** (was 4–6) — every section cap in `osm.js` is now 10, on both the Foursquare and OpenStreetMap paths.
+- **🎶 section now covers attractions too** — Silver Dollar City (Foursquare category: **Attraction**) never ranked under the old single query "Music venues, concert halls, live music stages, and family attractions" (it returned *only* music venues). `osm.js` `fq` can now be an **array of asks** whose results are merged and deduped by place id/name; the music section asks `["Music venues and concert halls", "Theme parks and family attractions"]`.
+
+### Notes
+- Verified against the live relay for Branson, MO: merged 🎶 section = Pierce Arrow Theatre, Legends In Concert, Clay Cooper's Country Music Express, Celebrity Theatre, then **Silver Dollar City** (#5), Fire in The Hole, Outlaw Run, Thunderation, The Flooded Mine, Fireman's Landing — 10 shown.
+- Stub harness green (music's two asks dedupe correctly; relay-down / relay-404 still fall back to OSM; sample data still covers every agent).
+- No relay changes — static files only.
+
 ## [1.9.4] - 2026-12-01
 
 ### Added

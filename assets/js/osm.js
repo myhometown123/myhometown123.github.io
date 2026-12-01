@@ -51,13 +51,15 @@
     return { lat, lon, name: row.display_name };
   }
 
-  // Five sections. `radius` is in meters (used as the single query radius);
+  // Six sections. `radius` is in meters (used as the single query radius);
   // `cap` is how many we ultimately show (we ask the server for a few extra
   // in case some lack a name); `match` classifies a fetched element into this
-  // section.
+  // section. `fq` is one Ask query, or an array of queries whose results are
+  // merged (deduped by place) — the Ask API skews hard toward whichever
+  // category dominates a single sentence, so multi-category sections split.
   const SECTIONS = [
     {
-      key: 'locations', cap: 6, radius: 5000,
+      key: 'locations', cap: 10, radius: 5000,
       fq: 'Restaurants, cafés, bars, and stores nearby',
       filters: [
         'nwr["amenity"~"^(restaurant|cafe|bar|pub|fast_food)$"]',
@@ -67,7 +69,7 @@
         /^(supermarket|bakery|butcher|greengrocer|convenience|boutique|florist|hardware|shoes|clothes|optician|jewelry|antique|furniture)$/.test(t.shop || ''),
     },
     {
-      key: 'contacts', cap: 4, radius: 10000,
+      key: 'contacts', cap: 10, radius: 10000,
       fq: 'Chamber of commerce, city hall, library, post office, and police',
       filters: [
         'nwr["office"~"^(chamber|city_hall|municipality|government)$"]',
@@ -77,7 +79,7 @@
         /^(townhall|library|post_office|police)$/.test(t.amenity || ''),
     },
     {
-      key: 'events', cap: 6, radius: 10000,
+      key: 'events', cap: 10, radius: 10000,
       fq: 'Theatres, cinemas, museums, parks, and attractions',
       filters: [
         'nwr["amenity"~"^(theatre|cinema|gallery)$"]',
@@ -89,8 +91,12 @@
         t.leisure === 'park',
     },
     {
-      key: 'music', cap: 5, radius: 15000,
-      fq: 'Music venues, concert halls, live music stages, and family attractions',
+      key: 'music', cap: 10, radius: 15000,
+      // TWO asks, merged and deduped. A single sentence can't mix both
+      // intents: "…and family attractions" returned only music venues (no
+      // Silver Dollar City) and "Attractions, theme parks, and music venues"
+      // only small attractions — verified against Branson, MO (2026-12-01).
+      fq: ['Music venues and concert halls', 'Theme parks and family attractions'],
       filters: [
         'nwr["amenity"~"^(music_venue|nightclub)$"]',
         'nwr["tourism"~"^(attraction|zoo|theme_park|aquarium)$"]',
@@ -101,13 +107,13 @@
         t.leisure === 'water_park',
     },
     {
-      key: 'history', cap: 4, radius: 15000,
+      key: 'history', cap: 10, radius: 15000,
       fq: 'Monuments, memorials, historic buildings, and landmarks',
       filters: ['nwr["historic"]'],
       match: (t) => Boolean(t.historic),
     },
     {
-      key: 'vacation', cap: 5, radius: 15000,
+      key: 'vacation', cap: 10, radius: 15000,
       fq: 'Hotels, guest houses, campgrounds, and viewpoints',
       filters: [
         'nwr["tourism"~"^(hotel|guest_house|camp_site|caravan_site|viewpoint)$"]',
@@ -261,9 +267,20 @@
     const location = city + (state ? ', ' + state : '');
     const sections = {};
     for (const spec of SECTIONS) {
-      const results = await window.FSQ.ask(spec.fq, location);
+      const queries = Array.isArray(spec.fq) ? spec.fq : [spec.fq];
+      const merged = [];
+      const seen = new Set();
+      for (const q of queries) {
+        const results = await window.FSQ.ask(q, location);
+        for (const r of results) {
+          const key = (r && r.place && (r.place.fsq_place_id || r.place.name)) || '';
+          if (key && seen.has(key)) continue; // same place from both asks
+          seen.add(key);
+          merged.push(r);
+        }
+      }
       const items = [];
-      for (const r of results) {
+      for (const r of merged) {
         const item = window.FSQ.toItem(r);
         if (item) items.push(item);
         if (items.length >= spec.cap) break;

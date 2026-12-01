@@ -1,114 +1,105 @@
 'use strict';
 
-/* Foursquare Places — real local businesses (name, address, phone, website,
-   social links) for the city page. Free plan: 100 requests/day, no credit
-   card. Used as the PRIMARY listing source when a token is pasted in below;
-   without a token (or when the API is down), osm.js automatically falls
-   back to OpenStreetMap (Nominatim + Overpass).
+/* Foursquare Places — current "Ask" API (natural-language place search):
+     GET https://places-api.foursquare.com/places/ask?query=…&location=…
+     Headers: Authorization: Bearer <token>, X-Places-Api-Version: 2025-06-17
 
-   Get a token (free):
-     1. Sign in at https://developer.foursquare.com
-     2. Profile (top right) → "Personal Access Tokens" (or the API keys page)
-     3. Create a token with the **Places** scope
-     4. Paste it into TOKEN below and reload the site.
+   Returns real businesses with address, phone, website, socials, category
+   and a human-readable "justification". Used as the PRIMARY listing source
+   for the city page; OpenStreetMap (osm.js) stays the automatic fallback.
+   CORS verified: the API echoes our origin and allows both headers.
 
-   The token is visible to anyone viewing the page source — that is fine for
-   the free tier (the free plan is rate-limited per token, not per visitor),
-   but keep it to a personal site. Data © Foursquare — the site shows the
-   required "Foursquare" attribution. */
+   Token: pasted into TOKEN below, OR (easier) kept in `foursquare.txt` at
+   the site root, read at runtime. The file IS committed — the deployed page
+   needs it, so treat it as a public token (that's fine: account limit is
+   ~180,000 requests with a ~9/sec burst; the site makes 5 per city load). */
 (function () {
   if (typeof window === 'undefined') return;
 
-  // Token: paste it in TOKEN below, OR (easier) keep it in a `foursquare.txt`
-  // file at the site root — we read it at runtime, so swapping keys only
-  // means editing that one file. The file IS committed: the deployed site
-  // needs it, which makes this a public token. That's acceptable at the free
-  // tier — the 100 requests/day limit is shared across all visitors of the
-  // page, and exhausting it just routes the page to the OpenStreetMap
-  // fallback for a few hours.
-  const TOKEN = 'PASTE_YOUR_FOURSQUARE_TOKEN_HERE';
-  const BASE = 'https://api.foursquare.com/v20211005/places/search';
+  const TOKEN = 'HFHTCTBYNIB3TKQ415FIMG3HMAK5YQVQT01S2KJOBBYLREUP';
+  const ENDPOINT = 'https://places-api.foursquare.com/places/ask';
+  const API_VERSION = '2025-06-17';
   let fileToken = null;
   let fileChecked = false;
 
   async function resolveToken() {
-    if (TOKEN.indexOf('PASTE') !== 0) return TOKEN;
+    if (TOKEN) return TOKEN;
     if (!fileChecked) {
       fileChecked = true;
       try {
         const res = await fetch('foursquare.txt', { cache: 'no-store' });
         if (res.ok) fileToken = (await res.text()).trim() || null;
       } catch (e) {
-        fileToken = null; // file absent (e.g. GitHub Pages) — OSM fallback
+        fileToken = null; // no file (e.g. file://) — osm.js falls back to OSM
       }
     }
     return fileToken;
   }
 
-  async function search(lat, lon, query, radiusM, limit) {
+  // One natural-language search around a location.
+  // Returns an array of { justifications: [..], place: {..} }.
+  async function ask(query, location) {
     const tok = await resolveToken();
-    if (!tok) throw new Error('Foursquare: no token — paste one into foursquare-client.js or put it in foursquare.txt');
-    const url = BASE + '?' + new URLSearchParams({
-      ll: lat + ',' + lon,
-      radius: String(radiusM),
-      query: query,
-      limit: String(limit),
-      oauth: tok,
-    }).toString();
-    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!tok) throw new Error('Foursquare: no token — put it in foursquare.txt at the site root');
+    const url = ENDPOINT + '?' + new URLSearchParams({ query: query, location: location }).toString();
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: 'Bearer ' + tok,
+        'X-Places-Api-Version': API_VERSION,
+      },
+    });
     if (res.status === 401 || res.status === 403) {
-      throw new Error('Foursquare: invalid or expired token (check the token in foursquare-client.js)');
+      throw new Error('Foursquare: invalid or expired token (check foursquare.txt)');
     }
-    if (res.status === 429) throw new Error('Foursquare: daily request limit reached');
+    if (res.status === 429) throw new Error('Foursquare: rate limit reached');
     if (!res.ok) throw new Error('Foursquare HTTP ' + res.status);
     const j = await res.json();
-    const arr = j && j.results && Array.isArray(j.results.results) ? j.results.results
-      : (Array.isArray(j) ? j : []);
-    return arr;
+    return Array.isArray(j && j.results) ? j.results : [];
   }
 
-  // Normalize one Foursquare place into the card shape the site renders
+  function socials(sm) {
+    const out = [];
+    if (sm && sm.facebook_id) out.push({ name: 'Facebook', url: 'https://www.facebook.com/' + sm.facebook_id });
+    if (sm && sm.instagram) {
+      out.push({ name: 'Instagram', url: /^https?:\/\//i.test(sm.instagram) ? sm.instagram : 'https://www.instagram.com/' + String(sm.instagram).replace(/^@/, '') });
+    }
+    if (sm && sm.twitter) {
+      out.push({ name: 'X', url: /^https?:\/\//i.test(sm.twitter) ? sm.twitter : 'https://x.com/' + String(sm.twitter).replace(/^@/, '') });
+    }
+    return out;
+  }
+
+  // Normalize one Ask result into the card shape the site renders
   // (same as OSM items: name, chip, extra, detail, contact{...}).
-  function toItem(r, chip) {
-    if (!r || !r.name) return null;
-    const loc = r.location || {};
-    const c = r.contact || {};
-    const phone = (c.phone || r.mainPhone || '').trim();
-    let website = (c.website || r.url || '').trim();
+  function toItem(entry) {
+    const p = (entry && entry.place) || {};
+    if (!p.name) return null;
+    const loc = p.location || {};
+    const phone = (p.tel || '').trim();
+    let website = (p.website || '').trim();
     if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
-
-    const social = [];
-    if (c.facebook) {
-      social.push({ name: 'Facebook', url: /^https?:\/\//i.test(c.facebook) ? c.facebook : 'https://www.facebook.com/' + c.facebook });
-    }
-    if (c.instagram) {
-      social.push({ name: 'Instagram', url: /^https?:\/\//i.test(c.instagram) ? c.instagram : 'https://www.instagram.com/' + String(c.instagram).replace(/^@/, '') });
-    }
-    if (c.twitter) {
-      social.push({ name: 'X', url: /^https?:\/\//i.test(c.twitter) ? c.twitter : 'https://x.com/' + String(c.twitter).replace(/^@/, '') });
-    }
-
     return {
-      name: r.name,
-      chip: chip || (r.categories && r.categories[0] && r.categories[0].name) || 'Local',
+      name: p.name,
+      chip: (p.categories && p.categories[0] && p.categories[0].name) || 'Local',
       extra: '',
-      detail: 'Listed on Foursquare.',
+      detail: (entry && entry.justifications && entry.justifications[0]) || 'Listed on Foursquare.',
       contact: {
-        address: [loc.address, loc.city, loc.state, loc.postalCode].filter(Boolean).join(', '),
+        address: loc.formatted_address || [loc.address, loc.locality, loc.region, loc.postcode].filter(Boolean).join(', '),
         phone: phone,
         phoneHref: phone ? 'tel:' + phone.replace(/[^\d+]/g, '') : '',
         website: website,
-        mapUrl: (typeof loc.lat === 'number' && typeof loc.lng === 'number')
-          ? 'https://www.google.com/maps/search/?api=1&query=' + loc.lat + ',' + loc.lng
+        mapUrl: (typeof p.latitude === 'number' && typeof p.longitude === 'number')
+          ? 'https://www.google.com/maps/search/?api=1&query=' + p.latitude + ',' + p.longitude
           : '',
-        social: social,
+        social: socials(p.social_media),
       },
     };
   }
 
   window.FSQ = {
     configured: () => resolveToken().then(Boolean),
-    search: search,
+    ask: ask,
     toItem: toItem,
   };
 })();

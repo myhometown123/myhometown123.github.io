@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-11-30
+
+### Fixed
+- **Foursquare integration was hitting a retired endpoint** — 1.9.0 called `api.foursquare.com/v20211005/places/search`, which returns **404 "Endpoint not found"**, so every page was silently falling back to OpenStreetMap. Rewrote `assets/js/foursquare-client.js` against the current **Ask** API (natural-language place search, per the live Foursquare docs): `GET https://places-api.foursquare.com/places/ask` with `Authorization: Bearer <token>` and the required `X-Places-Api-Version: 2025-06-17` header, one plain-English query per section (e.g. "Restaurants, cafés, bars, and stores nearby", "Monuments, memorials, historic buildings, and landmarks") with `location=City, State`.
+- **Wrong rate-limit note** — the [1.9.0] notes said 100 requests/day; the API actually reports `X-RateLimit-Limit: 180000` with a burst of ~9/sec. At 5 asks per city load that's nowhere near a real limit for the site.
+- Token handling now resolves from the `TOKEN` constant in `foursquare-client.js` first, then the committed `foursquare.txt` at the site root as a fallback (either can hold the key; the constant wins if set).
+- Verified live with the real token: HTTP 200 with real listings for **Kimberling City, MO** (Subway, Big Buoys, Crazy Craig's Shipwreck Bar, …) and **Branson, MO** (Inspiration Tower, Veterans Memorial Museum, Table Rock Dam, …); CORS preflight from `https://myhometown123.github.io` returns 200 allowing both required headers. Stub harness re-run green: Foursquare path, Foursquare-down → OSM fallback, no-token → OSM.
+
 ## [1.9.0] - 2026-11-30
 
 ### Added

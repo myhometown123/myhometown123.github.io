@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0e7a55"/>
+      <stop offset="1" stop-color="#0aa2c0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#0c1a15"/>
+  <circle cx="1060" cy="80" r="280" fill="url(#g)" opacity="0.28"/>
+  <circle cx="110" cy="580" r="320" fill="url(#g)" opacity="0.2"/>
+  <rect x="78" y="200" width="128" height="128" rx="34" fill="url(#g)"/>
+  <text x="142" y="296" font-size="76" text-anchor="middle">📍</text>
+  <text x="80" y="440" font-family="'Space Grotesk','Segoe UI',sans-serif" font-weight="700" font-size="78" fill="#e9f3ee">MyHometown123</text>
+  <text x="80" y="505" font-family="'Inter','Segoe UI',sans-serif" font-size="34" fill="#93a89e">Your hometown, found for you — by a team of AI agents.</text>
+  <text x="80" y="565" font-family="'Inter','Segoe UI',sans-serif" font-size="26" fill="#2fd598">myhometown123.github.io</text>
+</svg>

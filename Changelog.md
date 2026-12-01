@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-01
+
+### Added
+- **Share everything** — every level of content is shareable: the whole city, any section, or any single place. Native Web Share API on mobile (full share sheet), one-tap clipboard copy elsewhere (with `execCommand` fallback). Buttons: `↗ Share city` (header + mobile bar), `↗ Share section` (each section header), `↗` on every card (hover-reveal on desktop, always visible on touch).
+- **Deep links to any card** — cards and sections get stable anchors (`city.html?city=…#c-music-5`, `#sec-locations`). Opening one scrolls to the target and flashes the card; shared links land exactly on that place.
+- **Dark mode** — full light/dark theme with a header toggle (☀️/🌙), defaults to system preference, choice persisted in `localStorage`, `theme-color` meta follows the theme.
+- **Mobile action bar** — sticky glass Share + Notify bar at the bottom of the city page (safe-area aware), so sharing is one thumb-reach away.
+- **Open Graph tags** — `og:title/description/url/image` on all pages (per-city title/count on the city page), plus a brand `og.svg` preview image and `twitter:card`.
+- **Modern UI kit** — animated aurora backdrop, sticky glass header, gradient brand accents, Inter + Space Grotesk type, hover-lift cards, sheen buttons, status pills with live dots, row-hover on the admin log, scroll-reveal sections (all honoring `prefers-reduced-motion`).
+
+### Changed
+- **`styles.css` fully redesigned** (v2 design system, light + dark tokens); `index.html` and `city.html` restructured around it (hero badge/gradient headline, section share headers, per-card share); `admin.html` picks up the new system plus the theme toggle.
+- New shared behavior file `assets/js/app.js` (theme, share engine, reveal, header state) — pages register one share handler via `HMUI.setShareHandler`.
+
+### Notes
+- No logic changes to the finding pipeline — `hm123.js` / `osm.js` / `foursquare-client.js` untouched; sharing builds URLs from the existing query string + anchors.
+- Static files only (GitHub Pages) — takes effect on refresh.
+
 ## [1.9.6] - 2026-12-01
 
 ### Added

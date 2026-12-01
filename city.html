@@ -2,15 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>MyHometown123 — City</title>
   <meta name="description" content="Today's find for your city: locations, contacts, events, history, and vacation spots — with addresses, phone, website, and socials.">
+  <meta name="theme-color" content="#f4f7f5">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MyHometown123">
+  <meta property="og:title" content="MyHometown123 — City">
+  <meta property="og:description" content="Today's find for your city: locations, contacts, events, history, and vacation spots.">
+  <meta property="og:image" content="assets/img/og.svg">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="assets/css/styles.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <header class="site-head">
-    <a class="brand" href="index.html"><span class="pin">📍</span> MyHometown123</a>
+    <a class="brand" href="index.html"><span class="pin">📍</span><span class="wordmark">MyHometown123</span></a>
     <nav class="site-nav">
       <a href="index.html">Home</a>
       <span class="cities-wrap">
@@ -18,6 +28,7 @@
         <div class="cities-menu" data-cities-menu></div>
       </span>
       <a href="admin.html">Admin</a>
+      <button class="theme-btn" data-theme-toggle type="button" aria-label="Toggle dark mode">🌙</button>
     </nav>
   </header>
 
@@ -26,6 +37,7 @@
       <div class="crumbs"><a href="index.html">Home</a> / <span id="crumbCity">city</span></div>
       <div class="city-title-row">
         <h1 id="cityTitle">City</h1>
+        <button class="btn small" type="button" data-share="city" id="shareCityBtn" hidden>↗ Share city</button>
         <a class="btn small ghost" id="notifyBtn" href="#" hidden>📧 Notify ckonkol@gmail.com</a>
       </div>
       <p class="sub" id="citySub"></p>
@@ -35,7 +47,7 @@
     <div id="boardSection" style="display:none">
       <div class="section-title">
         <h2>The 8:00 AM meeting</h2>
-        <div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
           <a class="btn small ghost" id="replayBtn" href="#" hidden>↺ Replay meeting</a>
           <button class="btn small" id="runBtn">Convene meeting</button>
         </div>
@@ -57,6 +69,12 @@
     </footer>
   </main>
 
+  <!-- mobile action bar -->
+  <div class="actionbar" id="actionbar" hidden>
+    <button class="btn" type="button" data-share="city">↗ Share</button>
+    <a class="btn ghost" id="notifyBtnMobile" href="#">📧 Notify</a>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <!-- Firebase (Cloud Firestore) for the shared saved-cities list — browser-side, no server needed -->
@@ -66,20 +84,16 @@
   <script src="assets/js/foursquare-client.js"></script>
   <script src="assets/js/osm.js"></script>
   <script src="assets/js/hm123.js"></script>
+  <script src="assets/js/app.js"></script>
   <script>
     const params = new URLSearchParams(location.search);
     const city = params.get('city');
     const zip = params.get('zip');
     const meeting = params.get('meeting') === 'yes';
+    const pageUrl = location.origin + location.pathname + location.search; // no hash — share targets add their own
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const toast = document.getElementById('toast');
-    function showToast(t) {
-      toast.textContent = t;
-      toast.classList.add('show');
-      clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => toast.classList.remove('show'), 3200);
-    }
+    const toast = (t) => HMUI.toast(t);
 
     const SECTION_META = {
       locations: { title: '📍 Eat, drink & shop', intro: 'Restaurants, cafés, bars, and stores nearby — with real address, phone, and website where listed.' },
@@ -105,9 +119,11 @@
       return h + '</div>';
     }
 
-    function card(it, key, rank) {
+    function card(it, key, rank, i) {
+      const id = 'c-' + key + '-' + rank;
       const amber = key === 'history';
-      return '<div class="card">' +
+      return '<div class="card reveal" id="' + id + '" data-name="' + esc(it.name) + '" style="animation-delay:' + ((i % 4) * 45) + 'ms">' +
+        '<button class="card-share" type="button" data-share="card:' + id + '" aria-label="Share ' + esc(it.name) + '" title="Share this place">↗</button>' +
         '<h3><span class="rank' + (rank === 1 ? ' top' : '') + '" title="Rank ' + rank + ' in this section">' + rank + '</span>' + esc(it.name) + '</h3>' +
         '<p class="detail">' + esc(it.detail) + '</p>' +
         renderContact(it.contact) +
@@ -120,20 +136,59 @@
       return ['locations', 'contacts', 'events', 'music', 'history', 'vacation'].reduce((n, k) => n + (f[k] ? f[k].length : 0), 0);
     }
 
+    /* deep-link: scroll to #c-... / #sec-... target and flash the card */
+    function applyHash() {
+      const id = location.hash.replace(/^#/, '');
+      if (!id) return;
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cardEl = el.matches ? el.closest('.card') : null;
+      if (cardEl) {
+        // WAAPI composites above any CSS animation on the card, so the flash always wins
+        if (cardEl.animate) {
+          cardEl.animate(
+            [
+              { boxShadow: '0 0 0 3px var(--brand), 0 28px 56px -16px rgba(0,0,0,0.25)' },
+              { boxShadow: 'var(--shadow-sm)' },
+            ],
+            { duration: 1600, easing: 'ease-out' }
+          );
+        }
+        cardEl.style.borderColor = 'var(--brand)';
+        setTimeout(() => { cardEl.style.borderColor = ''; }, 2000);
+      }
+      setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    }
+
     function renderResults(findings, meta) {
       let html = '';
       for (const key of Object.keys(SECTION_META)) {
         const items = findings[key] || [];
         if (!items.length) continue;
-        html += '<section class="results-section" style="margin-bottom:34px">' +
-          '<h2 style="margin:0 0 4px; font-size:1.25rem">' + SECTION_META[key].title + '</h2>' +
-          '<p class="agent-line">' + esc(SECTION_META[key].intro) + '</p>' +
-          '<div class="grid">' + items.map((it, i) => card(it, key, i + 1)).join('') + '</div>' +
+        html += '<section class="results-section reveal" id="sec-' + key + '" style="margin-bottom:34px">' +
+          '<div class="sec-head">' +
+          '<div><h2>' + SECTION_META[key].title + '</h2>' +
+          '<p class="agent-line">' + esc(SECTION_META[key].intro) + '</p></div>' +
+          '<button class="icon-btn" type="button" data-share="sec:' + key + '" aria-label="Share this section">↗ Share section</button>' +
+          '</div>' +
+          '<div class="grid">' + items.map((it, i) => card(it, key, i + 1, i)).join('') + '</div>' +
           '</section>';
       }
       document.getElementById('results').innerHTML = html;
       document.getElementById('resultsHint').textContent = meta.note;
       document.getElementById('resultsWrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (location.hash) applyHash();
+    }
+
+    /* Open Graph tags for the specific city (rich link previews) */
+    function setOG(title, desc, url) {
+      const set = (prop, v) => {
+        let m = document.querySelector('meta[property="' + prop + '"]');
+        if (!m) { m = document.createElement('meta'); m.setAttribute('property', prop); document.head.appendChild(m); }
+        m.setAttribute('content', v);
+      };
+      set('og:title', title); set('og:description', desc);
+      if (url) set('og:url', url);
     }
 
     if (!city) {
@@ -152,6 +207,19 @@
       const notifyBtn = document.getElementById('notifyBtn');
       notifyBtn.href = HM123.notifyMailto(city, zip);
       notifyBtn.hidden = false;
+
+      const notifyMobile = document.getElementById('notifyBtnMobile');
+      notifyMobile.href = notifyBtn.href;
+
+      // Share the city page (shown in header + mobile bar)
+      document.getElementById('shareCityBtn').hidden = false;
+      document.getElementById('actionbar').hidden = false;
+
+      setOG(
+        'MyHometown123 — ' + city + (zip ? ' (ZIP ' + zip + ')' : ''),
+        'Today’s find for ' + city + ': the best spots, contacts, events, history & vacation ideas — found by a team of AI agents.',
+        pageUrl
+      );
 
       const stateAbbr = HM123.KNOWN_ZIPS[zip] ? HM123.KNOWN_ZIPS[zip].state : undefined;
 
@@ -174,7 +242,7 @@
 
       // Save this city to the "Cities" sub-menu (fires the add-email on first add).
       HM123.saveCity(city, zip).then((r) => {
-        showToast(r.added
+        toast(r.added
           ? (r.emailSent ? 'Added to Cities · emailed ckonkol@gmail.com' : 'Added to Cities · use the "📧 Notify ckonkol" button to email (auto-email not yet activated)')
           : 'Already in your Cities menu');
       });
@@ -182,11 +250,18 @@
       loadFindings(city, stateAbbr).then((findings) => {
       const meta = findings.meta;
       const attribution = meta.offline ? 'sample data' : (meta.attribution || '© OpenStreetMap contributors');
+      const count = totalFindings(findings);
       document.getElementById('citySub').textContent =
         (zip ? 'ZIP ' + zip + ' · ' : '') +
         (meta.offline
           ? 'Showing SAMPLE listings (real data needs a connection).'
-          : 'Real listings near ' + city + ' from ' + (meta.source === 'Foursquare' ? 'Foursquare' : 'OpenStreetMap') + ' · ' + totalFindings(findings) + ' places · ' + attribution);
+          : 'Real listings near ' + city + ' from ' + (meta.source === 'Foursquare' ? 'Foursquare' : 'OpenStreetMap') + ' · ' + count + ' places · ' + attribution);
+
+      setOG(
+        'MyHometown123 — ' + city + (zip ? ' (ZIP ' + zip + ')' : ''),
+        count + ' places found in ' + city + ' today: best spots, contacts, events, history & stays.',
+        pageUrl
+      );
 
       if (meeting) {
         // ?meeting=yes — show the convening board, then reveal the find.
@@ -225,7 +300,7 @@
           document.getElementById('resultsWrap').style.display = '';
           renderResults(findings, {
             note: 'Meeting of ' + HM123.fmtDateTime(res.log.date) + ' · ' + res.log.agents.length +
-              ' agents · ' + totalFindings(findings) + ' listings · ' + attribution,
+              ' agents · ' + count + ' listings · ' + attribution,
           });
         }
 
@@ -239,10 +314,47 @@
         doMeeting(); // auto-convene on ?meeting=yes
       } else {
         document.getElementById('resultsWrap').style.display = '';
-        renderResults(findings, { note: (meta.offline ? 'Sample data · ' : 'Real data · ') + totalFindings(findings) + ' places · ' + attribution });
+        renderResults(findings, { note: (meta.offline ? 'Sample data · ' : 'Real data · ') + count + ' places · ' + attribution });
       }
       });
     }
+
+    /* ---------------- share handler: page / section / card ---------------- */
+    HMUI.setShareHandler((scope) => {
+      const plain = (t) => String(t).replace(/^[^\s]+\s/, '').trim(); // strip leading emoji
+      if (scope === 'city') {
+        const n = document.getElementById('resultsHint').textContent;
+        return {
+          title: 'MyHometown123 — ' + city,
+          text: (n && n.indexOf('places') !== -1 ? n : 'Today’s find for ' + city + ' by a team of AI agents.') + ' See it →',
+          url: pageUrl,
+        };
+      }
+      if (scope.indexOf('sec:') === 0) {
+        const key = scope.slice(4);
+        const meta = SECTION_META[key];
+        if (!meta) return null;
+        const el = document.getElementById('sec-' + key);
+        const n = el ? el.querySelectorAll('.card').length : 0;
+        return {
+          title: plain(meta.title) + ' in ' + city,
+          text: plain(meta.title) + ' in ' + city + ' — top ' + n + ' picks found today. →',
+          url: pageUrl + '#sec-' + key,
+        };
+      }
+      if (scope.indexOf('card:') === 0) {
+        const el = document.getElementById(scope.slice(5));
+        if (!el) return null;
+        const name = el.getAttribute('data-name') || el;
+        const detail = (el.querySelector('.detail') || {}).textContent || '';
+        return {
+          title: name + ' — ' + city,
+          text: name + ' in ' + city + (detail ? ' · ' + detail : '') + ' — a MyHometown123 pick. →',
+          url: pageUrl + '#' + el.id,
+        };
+      }
+      return null;
+    });
   </script>
 </body>
 </html>

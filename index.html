@@ -2,15 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>MyHometown123 — Your hometown, found for you</title>
-  <meta name="description" content="Enter your ZIP code and a team of agents finds the locations, contacts, events, history, and vacation spots of your city.">
+  <meta name="description" content="Enter your ZIP code and a team of AI agents finds the locations, contacts, events, history, and vacation spots of your city.">
+  <meta name="theme-color" content="#f4f7f5">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="MyHometown123">
+  <meta property="og:title" content="MyHometown123 — Your hometown, found for you">
+  <meta property="og:description" content="Enter a ZIP and a team of AI agents finds your city's best spots, contacts, events, history & vacation ideas.">
+  <meta property="og:image" content="assets/img/og.svg">
+  <meta name="twitter:card" content="summary">
   <link rel="stylesheet" href="assets/css/styles.css">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📍</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
   <header class="site-head">
-    <a class="brand" href="index.html"><span class="pin">📍</span> MyHometown123</a>
+    <a class="brand" href="index.html"><span class="pin">📍</span><span class="wordmark">MyHometown123</span></a>
     <nav class="site-nav">
       <a href="index.html" aria-current="page">Home</a>
       <span class="cities-wrap">
@@ -18,17 +28,19 @@
         <div class="cities-menu" data-cities-menu></div>
       </span>
       <a href="admin.html">Admin</a>
+      <button class="theme-btn" data-theme-toggle type="button" aria-label="Toggle dark mode">🌙</button>
     </nav>
   </header>
 
   <main class="wrap">
     <section class="hero">
-      <h1>Your hometown, found for you.</h1>
+      <span class="badge"><span class="dot"></span> AI agent team · daily 8:00 AM meeting</span>
+      <h1>Your hometown,<br><span class="grad">found for you.</span></h1>
       <p class="lede">Enter your ZIP code. A master agent convenes five sub-agents every morning at 8:00 AM — they find the <strong>locations</strong>, <strong>contacts</strong>, <strong>events</strong>, <strong>history</strong>, and <strong>vacation spots</strong> worth knowing, and build a page for your city.</p>
 
       <form class="zip-form" id="zipForm" autocomplete="off">
         <input type="text" id="zipInput" inputmode="numeric" maxlength="5" placeholder="ZIP code, e.g. 65802" aria-label="ZIP code" required>
-        <button class="btn" type="submit" id="findBtn">Find my city</button>
+        <button class="btn" type="submit" id="findBtn">Find my city →</button>
       </form>
       <div class="form-msg" id="formMsg" role="alert"></div>
 
@@ -41,23 +53,30 @@
     </section>
 
     <section class="how" aria-label="How it works">
-      <div class="card">
+      <div class="card reveal">
         <h3>🗓️ Daily 8 AM meeting</h3>
         <p class="detail">The master agent convenes the team every day at 8:00 AM, hands out briefs, and signs off on the combined find. Add <span class="kbd">?meeting=yes</span> to any city URL to convene it on demand.</p>
       </div>
-      <div class="card">
+      <div class="card reveal">
         <h3>🤖 Five sub-agents</h3>
         <p class="detail">Locations Scout, Contacts Finder, Events Watcher, History Researcher, and Vacation Planner each bring their specialty to the board.</p>
       </div>
-      <div class="card">
+      <div class="card reveal">
+        <h3>📤 Share everything</h3>
+        <p class="detail">Any city, section, or single place has a share button — native share on mobile, one-tap link copy everywhere. Deep links jump straight to the card.</p>
+      </div>
+      <div class="card reveal">
         <h3>🛠️ Admin control</h3>
         <p class="detail">Enable or pause agents, review the meeting log, and tune the schedule on the <a href="admin.html">admin page</a>.</p>
       </div>
     </section>
 
     <footer class="foot">
-      Questions or corrections? Write to <a href="mailto:ckonkol@gmail.com">ckonkol@gmail.com</a>.
-      This is a demo build — findings are generated locally in your browser and never leave it.
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap">
+        <span>Questions or corrections? Write to <a href="mailto:ckonkol@gmail.com">ckonkol@gmail.com</a>.<br>
+        This is a demo build — findings are generated locally in your browser and never leave it.</span>
+        <button class="icon-btn" type="button" data-share="site">↗ Share this site</button>
+      </div>
     </footer>
   </main>
 
@@ -66,7 +85,15 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="assets/js/firebase-client.js"></script>
   <script src="assets/js/hm123.js"></script>
+  <script src="assets/js/app.js"></script>
   <script>
+    // share handler: any scope on this page shares the site
+    HMUI.setShareHandler(() => ({
+      title: 'MyHometown123 — your hometown, found for you',
+      text: 'Enter a ZIP and a team of AI agents finds your city’s best spots, contacts, events, history & vacation ideas. See today’s find →',
+      url: location.origin + location.pathname,
+    }));
+
     const form = document.getElementById('zipForm');
     const input = document.getElementById('zipInput');
     const msg = document.getElementById('formMsg');

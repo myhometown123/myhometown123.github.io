@@ -16,7 +16,7 @@
 (function () {
   if (typeof window === 'undefined') return;
 
-  const TOKEN = 'HFHTCTBYNIB3TKQ415FIMG3HMAK5YQVQT01S2KJOBBYLREUP';
+  const TOKEN = '';
   const ENDPOINT = 'https://places-api.foursquare.com/places/ask';
   const API_VERSION = '2025-06-17';
   let fileToken = null;

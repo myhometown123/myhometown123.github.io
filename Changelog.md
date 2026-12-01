@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.2] - 2026-12-01
+
+### Fixed
+- **Foursquare still failing in the browser — CORS preflight** — the Ask API requires the `X-Places-Api-Version` header even on the CORS preflight (OPTIONS), but a browser never sends custom headers on a preflight, so **every direct call from the site was blocked** ("Response to preflight request doesn't pass access control check" / preflight 400 "Please provide a valid version"). The earlier "CORS verified" note was wrong — that curl check had manually attached the version header to the OPTIONS request, which a browser never does. The site now calls the **Vercel relay** instead: new `relay/api/fsq.js` (`GET {relay}/fsq?query=…&location=…`) adds the Bearer token + version header server-side (server-to-server has no CORS) and answers with `Access-Control-Allow-Origin: *`. The browser makes one plain GET with no custom headers → no preflight at all.
+- **Dead Overpass mirror** — `overpass.osm.jp` no longer exists (DNS: "Non-existent domain"), producing `ERR_NAME_NOT_RESOLVED` in visitor console logs. Removed from the mirror chain in `osm.js`.
+
+### Changed
+- **Token moves to the relay** — it now lives in `relay/api/fsq.js` (env var `FSQ_TOKEN` on Vercel, with the existing public token as fallback). The browser no longer carries or fetches a token (`foursquare.txt` is no longer read by the page). Fallback chain: relay → OpenStreetMap → labeled SAMPLE.
+- Notes
+  - Vercel redeploys the relay on push (same repo, `relay/` project). Until that deploy finishes, city pages automatically serve OpenStreetMap data — no blank state.
+  - Verified: relay function smoke-tested (OPTIONS 204, upstream URL/Bearer/version header, pass-through status, `Access-Control-Allow-Origin: *`), and the stub harness (relay path, relay-down → OSM, relay-404 → OSM) all green.
+
 ## [1.9.1] - 2026-11-30
 
 ### Fixed

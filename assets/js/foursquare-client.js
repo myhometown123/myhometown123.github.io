@@ -1,59 +1,40 @@
 'use strict';
 
-/* Foursquare Places — current "Ask" API (natural-language place search):
-     GET https://places-api.foursquare.com/places/ask?query=…&location=…
-     Headers: Authorization: Bearer <token>, X-Places-Api-Version: 2025-06-17
+/* Foursquare Places — "Ask" API (natural-language place search), proxied
+   through the Vercel relay:
+     GET {RELAY}/fsq?query=…&location=…      → relay/api/fsq.js
+   which calls  https://places-api.foursquare.com/places/ask
+   with  Authorization: Bearer <token> + X-Places-Api-Version: 2025-06-17.
 
-   Returns real businesses with address, phone, website, socials, category
-   and a human-readable "justification". Used as the PRIMARY listing source
-   for the city page; OpenStreetMap (osm.js) stays the automatic fallback.
-   CORS verified: the API echoes our origin and allows both headers.
+   Why the relay: Foursquare REQUIRES the X-Places-Api-Version header even on
+   the CORS preflight (OPTIONS), and a browser never sends custom headers on a
+   preflight — a direct call from this site fails the preflight every time
+   (400 "Please provide a valid version" / "preflight request doesn't pass
+   access control check"). Server-to-server has no CORS, so the relay adds the
+   auth + version headers and answers with Access-Control-Allow-Origin. The
+   browser therefore makes ONE plain GET with no custom headers → no preflight.
+   The token lives in the relay (env FSQ_TOKEN / fallback constant) — the
+   browser no longer needs it.
 
-   Token: pasted into TOKEN below, OR (easier) kept in `foursquare.txt` at
-   the site root, read at runtime. The file IS committed — the deployed page
-   needs it, so treat it as a public token (that's fine: account limit is
-   ~180,000 requests with a ~9/sec burst; the site makes 5 per city load). */
+   Returns real businesses with address, phone, website, socials and a
+   human-readable "justification". PRIMARY listing source for the city page;
+   OpenStreetMap (osm.js) stays the automatic fallback if the relay/API fails. */
 (function () {
   if (typeof window === 'undefined') return;
 
-  const TOKEN = '';
-  const ENDPOINT = 'https://places-api.foursquare.com/places/ask';
-  const API_VERSION = '2025-06-17';
-  let fileToken = null;
-  let fileChecked = false;
-
-  async function resolveToken() {
-    if (TOKEN) return TOKEN;
-    if (!fileChecked) {
-      fileChecked = true;
-      try {
-        const res = await fetch('foursquare.txt', { cache: 'no-store' });
-        if (res.ok) fileToken = (await res.text()).trim() || null;
-      } catch (e) {
-        fileToken = null; // no file (e.g. file://) — osm.js falls back to OSM
-      }
-    }
-    return fileToken;
-  }
+  // Same deployed relay as hm123.js's /email (RELAY_URL there).
+  const RELAY = 'https://myhometown123githubio.vercel.app';
 
   // One natural-language search around a location.
   // Returns an array of { justifications: [..], place: {..} }.
   async function ask(query, location) {
-    const tok = await resolveToken();
-    if (!tok) throw new Error('Foursquare: no token — put it in foursquare.txt at the site root');
-    const url = ENDPOINT + '?' + new URLSearchParams({ query: query, location: location }).toString();
-    const res = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        Authorization: 'Bearer ' + tok,
-        'X-Places-Api-Version': API_VERSION,
-      },
-    });
-    if (res.status === 401 || res.status === 403) {
-      throw new Error('Foursquare: invalid or expired token (check foursquare.txt)');
+    const url = RELAY + '/fsq?' + new URLSearchParams({ query: query, location: location }).toString();
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) {
+      let msg = 'Foursquare proxy HTTP ' + res.status;
+      try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (e) { /* keep default msg */ }
+      throw new Error(msg);
     }
-    if (res.status === 429) throw new Error('Foursquare: rate limit reached');
-    if (!res.ok) throw new Error('Foursquare HTTP ' + res.status);
     const j = await res.json();
     return Array.isArray(j && j.results) ? j.results : [];
   }
@@ -98,7 +79,7 @@
   }
 
   window.FSQ = {
-    configured: () => resolveToken().then(Boolean),
+    configured: () => Promise.resolve(true), // relay path — token lives server-side
     ask: ask,
     toItem: toItem,
   };

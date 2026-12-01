@@ -2,10 +2,21 @@
   "permissions": {
     "allow": [
       "Read(//e/Repo/AINews/**)",
-      "Bash(node /tmp/osm_e2e2.js)"
+      "Bash(node /tmp/osm_e2e2.js)",
+      "Bash(git -C /c/Users/CKonkol/Documents/GitHub/myhometown123.github.io status --short)",
+      "Bash(node /tmp/test_osm.js)",
+      "Bash(node \"C:/Users/CKonkol/AppData/Local/Temp/test_fsq.js\")",
+      "Bash(git -C \"c:/Users/CKonkol/Documents/GitHub/myhometown123.github.io\" checkout -- relay/.gitignore)",
+      "Bash(git -C \"c:/Users/CKonkol/Documents/GitHub/myhometown123.github.io\" add Changelog.md assets/js/osm.js assets/js/foursquare-client.js city.html .gitignore foursquare.txt)",
+      "WebFetch(domain:developer.foursquare.com)",
+      "WebFetch(domain:docs.foursquare.com)",
+      "Bash(curl -s -X OPTIONS -D - -o /dev/null -H \"Origin: https://myhometown123.github.io\" -H \"Access-Control-Request-Method: GET\" -H \"Access-Control-Request-Headers: authorization,x-places-api-version\" \"https://places-api.foursquare.com/places/ask?query=test&location=Branson\")",
+      "Bash(curl -s -X OPTIONS -D - -H \"Origin: https://myhometown123.github.io\" -H \"Access-Control-Request-Method: GET\" -H \"Access-Control-Request-Headers: authorization,x-places-api-version\" -H \"X-Places-Api-Version: 2025-06-17\" \"https://places-api.foursquare.com/places/ask?query=test&location=Branson\")",
+      "Bash(node test_fsq.js)"
     ],
     "additionalDirectories": [
-      "c:\\Users\\CKonkol\\Documents\\GitHub\\myhometown123.github"
+      "c:\\Users\\CKonkol\\Documents\\GitHub\\myhometown123.github",
+      "C:\\Users\\CKonkol\\AppData\\Local\\Temp"
     ]
   }
 }

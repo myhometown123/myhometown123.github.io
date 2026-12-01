@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.3] - 2026-12-01
+
+### Fixed
+- **Foursquare listings still not loading — the deployed relay was a stale custom server.** The Vercel relay project is deployed as a **legacy custom server** (`relay/server.js`, Vercel log line "Legacy server listening…") that serves **every** route, and the live app was still running **~2026-11-24-era code** (its health JSON `service: "myhometown123-email-relay"` matches the early `server.js`, before `/cities`). Its catch-all "any GET → 200 health JSON" branch answered the site's new `/fsq` calls with `{"ok":true,"service":"myhometown123-email-relay","configured":true}` — HTTP 200, but **no `results`** — so the page saw zero Foursquare listings and fell back to OpenStreetMap. The [1.9.2] `relay/api/fsq.js` function was never in the request path at all.
+- **`/fsq` now lives in the custom server itself** (`relay/server.js`), sharing one proxy implementation with the function: new **`relay/lib/fsq.js`** (Bearer token + `X-Places-Api-Version: 2025-06-17`, pass-through upstream status/JSON, CORS headers). `relay/api/fsq.js` is now a thin wrapper around the same lib, so the function and the server can't drift.
+- **Fake 200s on unknown routes** — the server's `GET → health JSON` branch caught *every* GET path (that is exactly what masked the missing `/fsq` route). It now answers **`GET /` only**; anything else gets a 405.
+
+### Notes
+- The live deployment predates a week of commits, so **a fresh Vercel deploy of current `main` is required** for this fix to take effect (it would also bring `/cities`-era code live). After the deploy, `GET https://myhometown123githubio.vercel.app/fsq?query=…&location=…` returns real Foursquare `results` JSON.
+- Verified locally against the real API: `GET /fsq` (Branson, MO) → 200 with real restaurants (Tequilas 2, Thai Thai, Panera Bread, Denny's, …) and real monuments (Branson Cross, …); missing params → 400; unknown GET path → 405 (no more fake 200).
+
 ## [1.9.2] - 2026-12-01
 
 ### Fixed

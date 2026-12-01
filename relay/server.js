@@ -1,12 +1,15 @@
 'use strict';
 
 /* =====================================================================
-   MyHometown123 — email relay (local / any Node host)
+   MyHometown123 — relay (email + cities + Foursquare Ask proxy)
 
    The public site is static (GitHub Pages) and a browser can't open a raw
    SMTP socket, so it POSTs a "city added" event and the relay sends a real
    Gmail email. THIS FILE is the plain-Node version (local or Render/Railway/Fly);
-   the Vercel version is api/email.js. Both share the sending code in lib/send.js.
+   the Vercel versions are api/*.js. Both share the logic in lib/ (send,
+   cities, fsq). NOTE: the deployed Vercel project is a legacy custom server
+   running THIS file, so every route the site needs must be handled here —
+   including GET /fsq (the Foursquare proxy the city page uses).
 
    Run:
      cd relay
@@ -21,6 +24,7 @@ const path = require('path');
 const http = require('http');
 const { sendCityEmail } = require('./lib/send');
 const { listCities, addCity, removeCity } = require('./lib/cities');
+const { askFoursquare } = require('./lib/fsq');
 
 // optional .env loader (no dependency; real env vars win)
 (function loadEnv() {
@@ -96,8 +100,36 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
-  // ----- GET / (health) -----
-  if (req.method === 'GET') {
+  // ----- GET /fsq (Foursquare Ask proxy — the city page's listing source) -----
+  if (pathName === '/fsq') {
+    if (req.method !== 'GET') {
+      return send(res, 405, { ok: false, error: 'Use GET /fsq?query=…&location=…' });
+    }
+    let sp;
+    try { sp = new URL(req.url, 'http://localhost').searchParams; } catch (e) { sp = new URLSearchParams(); }
+    const query = (sp.get('query') || '').trim();
+    const location = (sp.get('location') || '').trim();
+    if (!query || !location) {
+      return send(res, 400, { ok: false, error: 'query and location are required' });
+    }
+    try {
+      const out = await askFoursquare(query, location);
+      res.writeHead(out.status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      });
+      return res.end(out.body);
+    } catch (e) {
+      console.error('[relay] fsq failed:', e.message);
+      return send(res, 502, { ok: false, error: 'Foursquare proxy failed: ' + e.message });
+    }
+  }
+
+  // ----- GET / (health) — only the root path; other GETs get a 405, never a
+  // fake 200 (that catch-all used to answer /fsq with health JSON and masked
+  // the missing route) -----
+  if (req.method === 'GET' && pathName === '/') {
     return send(res, 200, {
       ok: true,
       service: 'myhometown123-relay',

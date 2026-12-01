@@ -1,27 +1,22 @@
 'use strict';
 
 /* Vercel serverless function: GET /fsq?query=…&location=…
-   Proxies the Foursquare Places "Ask" API (natural-language place search):
-     GET https://places-api.foursquare.com/places/ask?query=…&location=…
-     Authorization: Bearer <token>
-     X-Places-Api-Version: 2025-06-17
+   Proxies the Foursquare Places "Ask" API (natural-language place search).
+   Thin wrapper around lib/fsq.js — the same shared proxy the custom server
+   (server.js) uses, so the two can't drift apart.
+
+   The deployed Vercel project is currently a legacy custom server, so
+   server.js is what actually answers /fsq today. This function exists so
+   /fsq also works if the project is ever re-pointed at the api/ directory.
 
    Why a proxy: Foursquare REQUIRES the X-Places-Api-Version header even on
    the CORS preflight (OPTIONS), but a browser never sends custom headers on
-   a preflight — so a direct call from the site always fails ("Please provide
-   a valid version." / preflight blocked). Server-to-server has no CORS: this
-   function adds the auth + version headers and sends the JSON back with
-   Access-Control-Allow-Origin, so the browser sees one plain same-shape GET.
+   a preflight — a direct call from the site always fails the preflight.
+   Server-to-server has no CORS: the proxy adds the auth + version headers
+   (token: env FSQ_TOKEN, see lib/fsq.js) and answers with
+   Access-Control-Allow-Origin. */
 
-   Token: env var FSQ_TOKEN in Vercel → Settings → Environment Variables,
-   falling back to the public site token below (treat it as public; limit is
-   ~180,000 requests with a ~9/sec burst).
-
-   The public site calls:  GET {VERCEL_URL}/fsq?query=…&location=… */
-
-const TOKEN = process.env.FSQ_TOKEN || 'HFHTCTBYNIB3TKQ415FIMG3HMAK5YQVQT01S2KJOBBYLREUP';
-const ENDPOINT = 'https://places-api.foursquare.com/places/ask';
-const API_VERSION = '2025-06-17';
+const { askFoursquare } = require('../lib/fsq');
 
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -41,17 +36,9 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const url = ENDPOINT + '?' + new URLSearchParams({ query: query, location: location }).toString();
-    const upstream = await fetch(url, {
-      headers: {
-        Accept: 'application/json',
-        Authorization: 'Bearer ' + TOKEN,
-        'X-Places-Api-Version': API_VERSION,
-      },
-    });
-    const body = await upstream.text();
+    const out = await askFoursquare(query, location);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.status(upstream.status).send(body);
+    res.status(out.status).send(out.body);
   } catch (e) {
     res.status(502).json({ ok: false, error: 'Foursquare proxy failed: ' + ((e && e.message) || e) });
   }

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.6] - 2026-12-01
+
+### Added
+- **Rank on each card** — every result card now shows its 1-based rank within its section (badge next to the title; the #1 pick is gold). Ranking follows the order the search returns results in.
+
+### Notes
+- Sections show **up to 10 cards** — as many as the search actually returns. A section that returns only 4 shows 4; a section with no results is skipped entirely (no empty grid).
+
 ## [1.9.5] - 2026-12-01
 
 ### Changed
